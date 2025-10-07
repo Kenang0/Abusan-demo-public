@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Abusan Karawaci</title>
+  <link rel="icon" type="image/png" href="/img/logo.jpg">
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-light">
+  <!-- Navbar -->
+   <nav class="navbar navbar-light bg-white sticky-top border-bottom">
+    <div class="container-fluid">
+      <span class="navbar-brand fw-semibold">Pilih Produk</span>
+      <div class="ms-auto d-flex gap-2">
+        <a href="/" class="btn btn-sm btn-outline-secondary">Home</a>
+        <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
+        <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Filter -->
+  <div class="bg-white p-2 border-bottom">
+    <div class="d-flex gap-2 mb-2">
+      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="day">Harian</button>
+      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="week">Mingguan</button>
+      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="month">Bulanan</button>
+      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="year">Tahunan</button>
+      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="custom">Custom</button>
+    </div>
+    <div id="customRange" class="row g-2 d-none">
+      <div class="col">
+        <input type="date" id="startDate" class="form-control form-control-sm">
+      </div>
+      <div class="col">
+        <input type="date" id="endDate" class="form-control form-control-sm">
+      </div>
+      <div class="col-auto">
+        <button id="btnApplyRange" class="btn btn-sm btn-primary">Terapkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="container py-3">
+    <canvas id="salesChart" height="200"></canvas>
+  </div>
+
+<script>
+  let chart;
+
+  // formatter Rupiah
+  const fmtIDR = n => 'Rp ' + Number(n||0).toLocaleString('id-ID');
+
+  async function loadAnalytics(params = { range: "day" }) {
+    const res = await fetch('/api/orders/analytics?' + new URLSearchParams(params));
+    const { unit, rows } = await res.json();
+
+    const labels = rows.map(r => r.label);
+    const totals  = rows.map(r => Number(r.total_penjualan || 0));
+    const counts  = rows.map(r => Number(r.jumlah_order || 0));
+
+    const ctx = document.getElementById("salesChart").getContext("2d");
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Total Penjualan (Rp)",
+            data: totals,
+            yAxisID: "y1",
+            // Chart.js v4: biarkan warna default, clean
+          },
+          {
+            label: "Jumlah Order",
+            data: counts,
+            type: "line",
+            yAxisID: "y2",
+            tension: 0.3,
+            pointRadius: 3
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "top" },
+          tooltip: {
+            mode: "index",
+            intersect: false,
+            callbacks: {
+              label: ctx => {
+                const ds = ctx.datasetIndex;
+                const val = ctx.parsed.y;
+                return ds === 0 ? `${ctx.dataset.label}: ${fmtIDR(val)}` 
+                                : `${ctx.dataset.label}: ${val}`;
+              },
+              title: items => items?.[0]?.label || ''
+            }
+          }
+        },
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: {
+            ticks: {
+              autoSkip: true,
+              maxRotation: 0,
+              callback: function(value, index) {
+                // ringkas label kalau terlalu panjang
+                const lbl = this.getLabelForValue(value);
+                if (unit === 'hour') return lbl;            // "HH:00" atau "DD Mon HH:00"
+                if (unit === 'day')  return lbl.split(' ')[0]; // "DD"
+                if (unit === 'month') return lbl.split(' ')[0]; // "Mon"
+                return lbl;
+              }
+            },
+            grid: { display: false }
+          },
+          y1: {
+            position: "left",
+            title: { display: true, text: "Rp" },
+            ticks: {
+              callback: v => Number(v).toLocaleString('id-ID')
+            }
+          },
+          y2: {
+            position: "right",
+            title: { display: true, text: "Jumlah Order" },
+            grid: { drawOnChartArea: false },
+            ticks: { precision: 0 } // integer
+          }
+        }
+      }
+    });
+  }
+
+  // tombol filter
+  document.querySelectorAll("[data-range]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const range = btn.getAttribute("data-range");
+      if (range === "custom") {
+        document.getElementById("customRange").classList.remove("d-none");
+      } else {
+        document.getElementById("customRange").classList.add("d-none");
+        loadAnalytics({ range });
+      }
+    });
+  });
+
+  document.getElementById("btnApplyRange").addEventListener("click", () => {
+    const start = document.getElementById("startDate").value;
+    const end = document.getElementById("endDate").value;
+    if (start && end) loadAnalytics({ range: "custom", start, end });
+  });
+
+  // pertama kali: harian
+  loadAnalytics({ range: "day" });
+</script>
+
+</body>
+</html>

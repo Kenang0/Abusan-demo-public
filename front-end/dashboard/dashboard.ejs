@@ -1,0 +1,855 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Abusan Karawaci â€“ Kelola Produk</title>
+  <link rel="icon" type="image/png" href="/img/logo.jpg">
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body {
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    .navbar-main {
+      background: rgba(255, 255, 255, .9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(148, 163, 184, .25);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, .08)
+    }
+
+    .navbar-brand {
+      font-weight: 600;
+      color: #4338ca !important;
+      display: flex;
+      align-items: center;
+      gap: .6rem
+    }
+
+    .navbar-brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      object-fit: cover
+    }
+
+    .nav-link {
+      font-weight: 500;
+      color: #475569 !important;
+      padding: .4rem .9rem !important;
+      border-radius: 999px;
+      transition: background .2s
+    }
+
+    .nav-link:hover {
+      background: rgba(99, 102, 241, .12)
+    }
+
+    .nav-link.active {
+      color: #1d4ed8 !important;
+      background: rgba(99, 102, 241, .18)
+    }
+
+    .table thead th {
+      background: #eef2ff;
+      border-bottom: none;
+      color: #3730a3;
+      font-weight: 600
+    }
+
+    .badge-active {
+      background: rgba(16, 185, 129, .15);
+      color: #047857;
+      border-radius: 999px;
+      padding: .25rem .6rem
+    }
+
+    .badge-inactive {
+      background: rgba(248, 113, 113, .15);
+      color: #b91c1c;
+      border-radius: 999px;
+      padding: .25rem .6rem
+    }
+
+    .card-rounded {
+      border: 1px solid rgba(148, 163, 184, .3);
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, .06);
+      background: #fff
+    }
+
+    .table-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .table-toolbar .form-select {
+      min-width: 160px;
+    }
+
+    .table-toolbar .label-sm {
+      font-size: .75rem;
+      font-weight: 500;
+      color: #475569;
+    }
+
+    .table-pagination {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+    }
+
+    .table-pagination .btn {
+      padding: .25rem .75rem;
+    }
+
+    /* --- thumbnail & aksi rapi --- */
+    .col-name {
+      min-width: 280px;
+    }
+
+    .prod-thumb {
+      width: 44px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, .35);
+      background: #f1f5f9
+    }
+
+    .name-wrap {
+      display: flex;
+      align-items: center;
+      gap: .9rem
+    }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: .35rem
+    }
+
+    .actions .btn {
+      padding: .25rem .55rem
+    }
+
+    .dropdown-toggle-slim::after {
+      display: none
+    }
+
+    .prod-thumb {
+      width: 44px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, .35);
+      background: #f1f5f9
+    }
+
+    .preview {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 1px dashed #cbd5e1;
+      display: none;
+      margin-top: .5rem
+    }
+  </style>
+</head>
+
+<body>
+  <% const navLinks=[
+      { label: 'Produk', href: '/dashboard' },
+      { label: 'History Log', children: [
+        { label: 'Log Produk', href: '/dashboard/log-produk' },
+        { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' }
+      ] },
+      { label: 'Rekap Pemesanan', href: '/dashboard/rekap-pemesanan' },
+      { label: 'Analytics', href: '/analytics-dashboard' }
+    ];
+    const dropdownLinks=[
+      ...(currentUser?.role === 'admin' ? [{ label: 'Kelola Akun', href: '/register' }] : []),
+      { label: 'Pengaturan Akun', href: '/dashboard/settings' }
+    ];
+    const isActive=(href)=> currentPath?.startsWith(href);
+    const isGroupActive=(items=[])=> items.some(item=> isActive(item.href));
+    %>
+
+    <nav class="navbar navbar-expand-lg navbar-main sticky-top">
+      <div class="container">
+        <a class="navbar-brand" href="/dashboard">
+          <img src="/img/logo.jpg" alt="Logo" /> Abusan Karawaci
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+            <% navLinks.forEach(item=>{ %>
+              <% if (item.children && item.children.length) { %>
+                <li class="nav-item dropdown">
+                  <a class="nav-link dropdown-toggle <%= isGroupActive(item.children)?'active':'' %>" href="#" data-bs-toggle="dropdown" role="button" aria-expanded="false">
+                    <%= item.label %>
+                  </a>
+                  <ul class="dropdown-menu">
+                    <% item.children.forEach(child=>{ %>
+                      <li><a class="dropdown-item <%= isActive(child.href)?'active':'' %>" href="<%= child.href %>">
+                        <%= child.label %>
+                      </a></li>
+                    <% }) %>
+                  </ul>
+                </li>
+              <% } else { %>
+                <li class="nav-item">
+                  <a class="nav-link <%= isActive(item.href)?'active':'' %>" href="<%= item.href %>">
+                    <%= item.label %>
+                  </a>
+                </li>
+              <% } %>
+            <% }) %>
+          </ul>
+          <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
+            <li class="nav-item dropdown">
+              <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
+                <%= currentUser?.full_name || 'Menu' %>
+              </a>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <% dropdownLinks.forEach(d=>{ %>
+                  <li><a class="dropdown-item <%= isActive(d.href)?'active':'' %>" href="<%= d.href %>">
+                      <%= d.label %>
+                    </a></li>
+                  <% }) %>
+                    <li>
+                      <hr class="dropdown-divider" />
+                    </li>
+                    <li>
+                      <form method="post" action="/login/logout" class="px-3 py-1">
+                        <button class="btn btn-link p-0 text-danger" type="submit">Logout</button>
+                      </form>
+                    </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container py-5">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h1 class="h4 mb-1">Kelola Produk</h1>
+          <p class="text-secondary mb-0">Tambah, ubah, hapus, dan atur status aktif produkmu.</p>
+        </div>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalAdd">
+          + Tambah Produk
+        </button>
+      </div>
+
+      <div class="table-toolbar" id="produkControls">
+        <div class="flex-grow-1">
+          <div class="small text-secondary" id="produkSummaryTop">Memuat produk...</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-3">
+          <div>
+            <label class="label-sm d-block mb-1" for="produkSort">Urutkan</label>
+            <select class="form-select form-select-sm" id="produkSort">
+              <option value="newest" selected>Terbaru</option>
+              <option value="oldest">Terlama</option>
+              <option value="name_asc">Nama A-Z</option>
+              <option value="name_desc">Nama Z-A</option>
+              <option value="price_low_high">Harga Termurah</option>
+              <option value="price_high_low">Harga Termahal</option>
+              <option value="status_active">Status Aktif dulu</option>
+              <option value="status_inactive">Status Nonaktif dulu</option>
+            </select>
+          </div>
+          <div>
+            <label class="label-sm d-block mb-1" for="produkPageSize">Tampilkan</label>
+            <select class="form-select form-select-sm" id="produkPageSize">
+              <option value="10" selected>10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+              <option value="all">Semua</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-rounded">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0" id="tblProduk">
+            <thead>
+              <tr>
+                <th style="width:56px">#</th>
+                <th class="col-name">Produk</th> <!-- was: Nama -->
+                <th class="text-end">Harga</th>
+                <th>Kategori</th>
+                <th>Status</th>
+                <th style="width:120px" class="text-end">Aksi</th> <!-- lebih sempit -->
+              </tr>
+            </thead>
+            <tbody id="tbodyProduk">
+              <% (products || []).forEach((p, i)=>{ %>
+                <tr data-id="<%= p.id %>">
+                  <td>
+                    <%= i+1 %>
+                  </td>
+
+                  <!-- Foto + Nama -->
+                  <td>
+                    <div class="name-wrap">
+                      <img class="prod-thumb" src="/img/<%= p.photo %>" alt="">
+                      <div class="fw-semibold">
+                        <%= p.name %>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td class="text-end">Rp <%= new Intl.NumberFormat('id-ID').format(p.price) %>
+                  </td>
+                  <td>
+                    <%= p.kategori || '-' %>
+                  </td>
+                  <td>
+                    <% if (p.is_active) { %>
+                      <span class="badge-active">Aktif</span>
+                      <% } else { %>
+                        <span class="badge-inactive">Nonaktif</span>
+                        <% } %>
+                  </td>
+
+                  <!-- Aksi rapi: tombol kecil + dropdown -->
+                  <td class="text-end">
+                    <div class="actions">
+                      <button class="btn btn-sm btn-outline-secondary btn-edit" title="Edit" data-id="<%= p.id %>"
+                        data-name="<%= p.name %>" data-price="<%= p.price %>" data-kategori="<%= p.kategori || '' %>">
+                        Edit
+                      </button>
+
+                      <div class="btn-group">
+                        <button
+                          class="btn btn-sm <%= p.is_active?'btn-warning':'btn-success' %> dropdown-toggle dropdown-toggle-slim"
+                          data-bs-toggle="dropdown" aria-expanded="false">
+                          <%= p.is_active ? 'Nonaktifkan' : 'Aktifkan' %>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                          <li>
+                            <button class="dropdown-item btn-toggle" data-id="<%= p.id %>">
+                              <%= p.is_active ? 'Nonaktifkan' : 'Aktifkan' %>
+                            </button>
+                          </li>
+                          <li>
+                            <hr class="dropdown-divider">
+                          </li>
+                          <li>
+                            <button class="dropdown-item text-danger btn-delete" data-id="<%= p.id %>" data-name="<%= p.name %>">Delete</button>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+
+                <% }) %>
+                  <% if (!products || !products.length) { %>
+                    <tr>
+                      <td colspan="6" class="text-center text-secondary py-5">Belum ada produk.</td>
+                    </tr>
+                    <% } %>
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between px-3 py-3 border-top gap-2" id="produkFooter">
+          <div class="small text-secondary" id="produkSummaryBottom">Belum ada produk.</div>
+          <div class="table-pagination" id="produkPagination"></div>
+        </div>
+      </div>
+
+      <% if (typeof error !=="undefined" && error) { %>
+        <div class="alert alert-warning mt-4">
+          <%= error %>
+        </div>
+        <% } %>
+    </main>
+
+    <!-- Modal: Tambah -->
+    <div class="modal fade" id="modalAdd" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form class="modal-content" id="formAdd">
+          <div class="modal-header">
+            <h5 class="modal-title">Tambah Produk</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label">Nama Produk</label>
+              <input name="name" class="form-control" required />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Harga (Rp)</label>
+              <input name="price" type="number" min="0" step="1" class="form-control" required />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Kategori</label>
+              <select name="kategori" class="form-select">
+                <option value="">Pilih kategori</option>
+                <% (categories || []).forEach(k=> { %>
+                  <option value="<%= k %>">
+                    <%= k %>
+                  </option>
+                  <% }) %>
+                    <option value="__other">+ Tambah kategori baru</option>
+              </select>
+              <input name="kategori_baru" class="form-control mt-2 d-none" placeholder="Tulis kategori baruâ€¦" />
+            </div>
+
+            <div class="mb-1">
+              <label class="form-label">Foto Produk</label>
+              <input name="photo" type="file" accept="image/*" class="form-control" />
+              <img id="addPreview" class="preview" alt="">
+              <div class="form-text">Format gambar, maks 2MB. Kamu simpan nama file di DB â†’ file akan disalin ke folder
+                public/img.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Batal</button>
+            <button class="btn btn-primary" type="submit">Simpan</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Edit -->
+    <div class="modal fade" id="modalEdit" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form class="modal-content" id="formEdit">
+          <div class="modal-header">
+            <h5 class="modal-title">Edit Produk</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+
+            <div class="mb-3">
+              <label class="form-label">Nama Produk</label>
+              <input name="name" class="form-control" required />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Harga (Rp)</label>
+              <input name="price" type="number" min="0" step="1" class="form-control" required />
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Kategori</label>
+              <select name="kategori" class="form-select">
+                <option value="">Pilih kategori</option>
+                <% (categories || []).forEach(k=> { %>
+                  <option value="<%= k %>">
+                    <%= k %>
+                  </option>
+                  <% }) %>
+                    <option value="__other">+ Tambah kategori baru</option>
+              </select>
+              <input name="kategori_baru" class="form-control mt-2 d-none" placeholder="Tulis kategori baruâ€¦" />
+            </div>
+
+            <div class="mb-1">
+              <label class="form-label">Foto Produk (opsional)</label>
+              <input name="photo" type="file" accept="image/*" class="form-control" />
+              <img id="editPreview" class="preview" alt="">
+              <div class="form-text">Biarkan kosong kalau tidak ganti foto.</div>
+            </div>
+
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Batal</button>
+            <button class="btn btn-primary" type="submit">Update</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal: Delete -->
+    <div class="modal fade" id="modalDelete" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <form class="modal-content" id="formDelete">
+          <div class="modal-header">
+            <h5 class="modal-title">Hapus Produk</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" name="id" />
+            <p class="mb-0">Yakin ingin menghapus produk <span id="delName" class="fw-semibold"></span>?</p>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Batal</button>
+            <button class="btn btn-danger" type="submit">Hapus</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer">
+      <div class="toast align-items-center text-bg-success border-0" id="appToast" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+          <div class="toast-body" id="toastMessage">Aksi berhasil.</div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+      </div>
+    </div>
+
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+/* ================== Helpers ================== */
+const $  = (s, r=document)=>r.querySelector(s);
+const $$ = (s, r=document)=>[...r.querySelectorAll(s)];
+const modalCache = {};
+const bsModal = id => {
+  const el = document.getElementById(id);
+  if (!el) return null;
+  if (!modalCache[id]) {
+    modalCache[id] = bootstrap.Modal.getInstance(el) || new bootstrap.Modal(el);
+  }
+  return modalCache[id];
+};
+const IMG_PREFIX = '/img/';
+const fmtIDR = n => new Intl.NumberFormat('id-ID').format(Number(n||0));
+const fmtNumber = n => new Intl.NumberFormat('id-ID').format(Number(n||0));
+
+async function apiJSON(url, opts={}) {
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (!res.ok) throw new Error(await res.text() || res.statusText);
+  return res.json();
+}
+const imgSrc = name => IMG_PREFIX + (name || 'no-photo.png');
+const escapeHtml = (s='') => s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+/* ================== State ================== */
+const initialProducts = <%- JSON.stringify(products || []).replace(/</g, '\u003c') %>;
+const sortSelect = $('#produkSort');
+const pageSizeSelect = $('#produkPageSize');
+const produkState = {
+  items: initialProducts,
+  sort: sortSelect?.value || 'newest',
+  pageSize: pageSizeSelect?.value === 'all' ? 'all' : Number(pageSizeSelect?.value || 10),
+  page: 1
+};
+
+const toastEl = $('#appToast');
+const toastBody = $('#toastMessage');
+const toastVariants = { success: 'text-bg-success', danger: 'text-bg-danger', warning: 'text-bg-warning', info: 'text-bg-info' };
+const toastInstance = toastEl ? new bootstrap.Toast(toastEl, { delay: 3200 }) : null;
+const managedModals = ['modalAdd','modalEdit','modalDelete'];
+function hideOpenModals(){
+  managedModals.forEach(id=>{
+    const el = document.getElementById(id);
+    if (!el) return;
+    const instance = bootstrap.Modal.getInstance(el) || modalCache[id];
+    if (instance) {
+      modalCache[id] = instance;
+      instance.hide();
+    }
+  });
+}
+
+function showToast(message, variant='success'){
+  if (!toastEl || !toastInstance) return;
+  if (variant !== 'danger') hideOpenModals();
+  toastBody.textContent = message;
+  Object.values(toastVariants).forEach(cls => toastEl.classList.remove(cls));
+  toastEl.classList.add(toastVariants[variant] || toastVariants.success);
+  toastInstance.show();
+}
+
+/* ========== UI small helpers ========== */
+function bindPreview(input, img){
+  if (!input || !img) return;
+  input.addEventListener('change', ()=>{
+    const f = input.files?.[0];
+    if (!f) { img.style.display='none'; img.src=''; return; }
+    img.src = URL.createObjectURL(f);
+    img.style.display = 'block';
+  });
+}
+function bindKategoriCombo(form){
+  if (!form) return;
+  const sel  = form.querySelector('select[name="kategori"]');
+  const baru = form.querySelector('input[name="kategori_baru"]');
+  if (!sel || !baru) return;
+  sel.addEventListener('change', ()=>{
+    if (sel.value === '__other') { baru.classList.remove('d-none'); baru.focus(); }
+    else { baru.classList.add('d-none'); baru.value=''; }
+  });
+}
+
+/* ================== Rendering ================== */
+function getSortedItems(){
+  const data = [...produkState.items];
+  switch (produkState.sort) {
+    case 'oldest':
+      return data.sort((a,b)=>Number(a.id||0)-Number(b.id||0));
+    case 'name_asc':
+      return data.sort((a,b)=>(a.name||'').localeCompare(b.name||'', 'id', { sensitivity:'base' }));
+    case 'name_desc':
+      return data.sort((a,b)=>(b.name||'').localeCompare(a.name||'', 'id', { sensitivity:'base' }));
+    case 'price_low_high':
+      return data.sort((a,b)=>Number(a.price||0)-Number(b.price||0));
+    case 'price_high_low':
+      return data.sort((a,b)=>Number(b.price||0)-Number(a.price||0));
+    case 'status_active':
+      return data.sort((a,b)=>Number(b.is_active||0)-Number(a.is_active||0));
+    case 'status_inactive':
+      return data.sort((a,b)=>Number(a.is_active||0)-Number(b.is_active||0));
+    case 'newest':
+    default:
+      return data.sort((a,b)=>Number(b.id||0)-Number(a.id||0));
+  }
+}
+
+function updateSummary(total, start, end){
+  const top = $('#produkSummaryTop');
+  if (top) top.textContent = total ? `Total produk: ${fmtNumber(total)}` : 'Belum ada produk.';
+  const bottom = $('#produkSummaryBottom');
+  if (bottom) bottom.textContent = total ? `Menampilkan ${fmtNumber(start)}-${fmtNumber(end)} dari ${fmtNumber(total)} produk` : 'Belum ada produk.';
+}
+
+function renderPagination(total, pageSize){
+  const container = $('#produkPagination');
+  if (!container) return;
+  const isAll = produkState.pageSize === 'all';
+  if (!total || isAll || total <= pageSize){
+    container.innerHTML = '';
+    container.classList.add('d-none');
+    return;
+  }
+  container.classList.remove('d-none');
+  const totalPages = Math.ceil(total / pageSize);
+  const current = Math.min(Math.max(produkState.page, 1), totalPages);
+  produkState.page = current;
+  container.innerHTML = `
+    <button class="btn btn-outline-secondary btn-sm" data-role="page-prev" ${current <= 1 ? 'disabled' : ''}>&lsaquo;</button>
+    <span class="small text-secondary">Halaman ${current} / ${totalPages}</span>
+    <button class="btn btn-outline-secondary btn-sm" data-role="page-next" ${current >= totalPages ? 'disabled' : ''}>&rsaquo;</button>
+  `;
+  container.querySelector('[data-role="page-prev"]')?.addEventListener('click', ()=> setPage(current - 1));
+  container.querySelector('[data-role="page-next"]')?.addEventListener('click', ()=> setPage(current + 1));
+}
+
+function renderTable(){
+  const tbody = $('#tbodyProduk');
+  if (!tbody) return;
+  const sorted = getSortedItems();
+  const total = sorted.length;
+  const isAll = produkState.pageSize === 'all';
+  const pageSize = isAll ? (total || 1) : (Number(produkState.pageSize) || 10);
+  const totalPages = isAll ? 1 : (total ? Math.max(Math.ceil(total / pageSize), 1) : 1);
+  if (produkState.page > totalPages) produkState.page = totalPages;
+  if (produkState.page < 1) produkState.page = 1;
+  const startIndex = total === 0 ? 0 : (isAll ? 0 : (produkState.page - 1) * pageSize);
+  const pageItems = total === 0 ? [] : (isAll ? sorted : sorted.slice(startIndex, startIndex + pageSize));
+
+  if (!pageItems.length){
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-secondary py-5">Belum ada produk.</td></tr>';
+  } else {
+    tbody.innerHTML = pageItems.map((p, i)=>`
+      <tr data-id="${p.id}">
+        <td>${fmtNumber(startIndex + i + 1)}</td>
+
+        <td>
+          <div class="d-flex align-items-center gap-3">
+            <img class="prod-thumb" src="${imgSrc(p.photo)}" alt="">
+            <span class="fw-semibold" data-col="name">${escapeHtml(p.name || '')}</span>
+          </div>
+        </td>
+
+        <td class="text-end">Rp ${fmtIDR(p.price)}</td>
+        <td>${escapeHtml(p.kategori || '-')}</td>
+        <td>${p.is_active ? '<span class="badge-active">Aktif</span>' : '<span class="badge-inactive">Nonaktif</span>'}</td>
+
+        <td class="text-end">
+          <div class="d-inline-flex gap-1">
+            <button
+              class="btn btn-sm btn-outline-secondary btn-edit"
+              title="Edit"
+              data-id="${p.id}"
+              data-name="${escapeHtml(p.name || '')}"
+              data-price="${p.price}"
+              data-kategori="${escapeHtml(p.kategori || '')}"
+              data-photo="${escapeHtml(p.photo || '')}">
+              Edit
+            </button>
+
+            <div class="btn-group">
+              <button class="btn btn-sm ${p.is_active ? 'btn-warning' : 'btn-success'} dropdown-toggle" data-bs-toggle="dropdown">
+                ${p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li><button class="dropdown-item btn-toggle" data-id="${p.id}">${p.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><button class="dropdown-item text-danger btn-delete" data-id="${p.id}" data-name="${escapeHtml(p.name || '')}">Delete</button></li>
+              </ul>
+            </div>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  updateSummary(total, total ? startIndex + 1 : 0, total ? startIndex + pageItems.length : 0);
+  renderPagination(total, pageSize);
+  bindRowActions();
+}
+
+function setPage(page){
+  produkState.page = page;
+  renderTable();
+}
+
+/* ================== Data fetch ================== */
+async function refreshTable({ keepPage=false } = {}){
+  const data = await apiJSON('/api/produk');
+  produkState.items = data;
+  if (!keepPage) produkState.page = 1;
+  renderTable();
+}
+
+/* ================== Row actions binding ================== */
+function bindRowActions(){
+  $$('#tblProduk .btn-edit').forEach(btn=>{
+    btn.onclick = ()=> {
+      const f = $('#formEdit');
+      const idField = f?.querySelector('input[name="id"]');
+      if (idField) idField.value = btn.dataset.id || '';
+      f.name.value  = btn.dataset.name || '';
+      f.price.value = btn.dataset.price || 0;
+
+      const sel  = f.querySelector('select[name="kategori"]');
+      const baru = f.querySelector('input[name="kategori_baru"]');
+      const val  = btn.dataset.kategori || '';
+      const found = [...sel.options].some(o=>o.value===val);
+      sel.value = found ? val : (val ? '__other' : '');
+      if (!found && val){ baru.classList.remove('d-none'); baru.value = val; } else { baru.classList.add('d-none'); baru.value=''; }
+
+      const prev = $('#editPreview'); prev.style.display='none'; prev.src='';
+      bsModal('modalEdit').show();
+    };
+  });
+
+  $$('#tblProduk .btn-delete').forEach(btn=>{
+    btn.onclick = ()=>{
+      const form = $('#formDelete');
+      const idField = form?.querySelector('input[name="id"]');
+      if (idField) idField.value = btn.dataset.id || '';
+      $('#delName').textContent = btn.dataset.name || 'produk ini';
+      bsModal('modalDelete').show();
+    };
+  });
+
+  $$('#tblProduk .btn-toggle').forEach(btn=>{
+    btn.onclick = async ()=>{
+      try{
+        const res = await fetch('/api/produk/'+btn.dataset.id+'/toggle', { method:'PATCH' });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+        await refreshTable({ keepPage: true });
+        showToast(data?.is_active ? 'Produk diaktifkan.' : 'Produk dinonaktifkan.', data?.is_active ? 'success' : 'info');
+      }catch(err){ showToast('Gagal mengubah status: ' + err.message, 'danger'); }
+    };
+  });
+}
+
+/* ================== Forms submit ================== */
+$('#formAdd')?.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+
+  if (fd.get('kategori') === '__other') fd.set('kategori', (fd.get('kategori_baru')||'').trim());
+  fd.delete('kategori_baru');
+
+  try{
+    const res = await fetch('/api/produk', { method:'POST', body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    bsModal('modalAdd').hide();
+    e.target.reset();
+    const preview = $('#addPreview');
+    if (preview){ preview.style.display='none'; preview.src=''; }
+    await refreshTable({ keepPage: false });
+    showToast('Produk berhasil ditambahkan.', 'success');
+  }catch(err){ showToast('Gagal menambah produk: ' + err.message, 'danger'); }
+});
+
+$('#formEdit')?.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const id = fd.get('id');
+
+  if (fd.get('kategori') === '__other') fd.set('kategori', (fd.get('kategori_baru')||'').trim());
+  fd.delete('kategori_baru');
+
+  try{
+    const res = await fetch('/api/produk/'+id, {
+      method:'POST',
+      body: fd,
+      headers: { 'x-method-override':'PUT' }
+    });
+    if (!res.ok) throw new Error(await res.text());
+    bsModal('modalEdit').hide();
+    await refreshTable({ keepPage: true });
+    showToast('Produk berhasil diperbarui.', 'success');
+  }catch(err){ showToast('Gagal mengubah produk: ' + err.message, 'danger'); }
+});
+
+$('#formDelete')?.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const idField = e.target.elements?.id;
+  const id = idField ? idField.value : '';
+  if (!id) { showToast('ID produk tidak ditemukan.', 'danger'); return; }
+  try{
+    await apiJSON('/api/produk/'+id, { method:'DELETE' });
+    bsModal('modalDelete').hide();
+    await refreshTable({ keepPage: true });
+    showToast('Produk berhasil dihapus.', 'success');
+  }catch(err){ showToast('Gagal menghapus produk: ' + err.message, 'danger'); }
+});
+
+/* ================== Controls ================== */
+sortSelect?.addEventListener('change', (e)=>{
+  produkState.sort = e.target.value;
+  produkState.page = 1;
+  renderTable();
+});
+
+pageSizeSelect?.addEventListener('change', (e)=>{
+  const val = e.target.value;
+  produkState.pageSize = val === 'all' ? 'all' : Number(val) || 10;
+  produkState.page = 1;
+  renderTable();
+});
+
+/* ================== On load ================== */
+renderTable();
+bindPreview($('#formAdd input[name="photo"]'),  $('#addPreview'));
+bindPreview($('#formEdit input[name="photo"]'), $('#editPreview'));
+bindKategoriCombo($('#formAdd'));
+bindKategoriCombo($('#formEdit'));
+    </script>
+
+
+</body>
+
+</html>
+
+
+

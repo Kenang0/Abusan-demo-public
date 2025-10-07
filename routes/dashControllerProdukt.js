@@ -1,0 +1,41 @@
+
+// routes/produk.js
+import { Router } from 'express';
+import multer from 'multer';
+import path from 'path';
+import {
+  listProducts,
+  createProduct,
+  updateProduct,
+  toggleProductStatus,
+  deleteProduct
+} from '../controller/dashboardProductController.js';
+
+const router = Router();
+
+const IMAGE_DIR = path.join(process.cwd(), 'public', 'img');
+
+// simpan ke public/img (biar sesuai dengan src="/img/<nama>")
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, IMAGE_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const base = path
+        .basename(file.originalname, ext)
+        .replace(/\s+/g, '-')
+        .slice(0, 40);
+      cb(null, `${Date.now()}-${base}${ext}`);
+    }
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => (/^image\//.test(file.mimetype) ? cb(null, true) : cb(new Error('Harus gambar'), false))
+});
+
+router.get('/api/produk', listProducts);
+router.post('/api/produk', upload.single('photo'), createProduct);
+router.post('/api/produk/:id', upload.single('photo'), updateProduct);
+router.patch('/api/produk/:id/toggle', toggleProductStatus);
+router.delete('/api/produk/:id', deleteProduct);
+
+export default router;

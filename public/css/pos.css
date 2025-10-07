@@ -1,0 +1,67 @@
+.product-card img { object-fit: cover; }
+.qty-group { width: 110px; }
+.qty-input { width: 48px; }
+.cart-bar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  background: #0d6efd;
+  color: #fff;
+  padding: .6rem 0;
+  box-shadow: 0 -6px 16px rgba(0,0,0,.15);
+  z-index: 1050;
+}
+:root{
+  --pos-primary: #2563eb;              /* biru lebih vivid dari #0d6efd */
+  --pos-primary-dark: #1d4ed8;
+}
+
+/* Bar keranjang lebih terang + kontras */
+.cart-bar{
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  background: linear-gradient(90deg, var(--pos-primary-dark), var(--pos-primary));
+  color: #fff;
+  padding: .7rem 0;
+  box-shadow: 0 -8px 20px rgba(0,0,0,.18);
+  z-index: 1050;
+}
+
+/* pastikan label kecilnya full-white (bukan 50%) */
+.cart-bar .small{ opacity: 1; color:#fff !important; }
+
+/* tombol di bar: putih tegas + teks biru */
+.cart-bar .btn{
+  background: #fff;
+  color: var(--pos-primary);
+  border: 0;
+  box-shadow: 0 2px 0 rgba(0,0,0,.08);
+}
+
+/* opsional: selaraskan tombol utama di kartu produk */
+.btn.btn-primary{
+  background-color: var(--pos-primary) !important;
+  border-color: var(--pos-primary) !important;
+}
+.btn.btn-outline-secondary{ border-color:#cbd5e1; } /* biar tidak terlalu redup */
+
+:root { --cart-bar-h: 64px; } /* tinggi bar (sesuai punyamu) */
+
+.cart-bar{
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 1050;
+  /* sisanya sesuai punyamu (background, gradient, dsb) */
+  min-height: var(--cart-bar-h);
+  padding: .6rem 0;
+}
+
+/* Saat cart bar tampil, halaman dikasih ruang di bawah biar gak ketiban */
+body.pad-for-cart{
+  padding-bottom: calc(var(--cart-bar-h) + 12px);
+  padding-bottom: calc(var(--cart-bar-h) + env(safe-area-inset-bottom)); /* iOS safe area */
+}
+
+/* Opsional: di layar besar, bar gak perlu fixed (biar gak ganggu) */
+@media (min-width: 992px){
+  .cart-bar { position: sticky; bottom: 0; }
+}

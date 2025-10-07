@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Abusan Karawaci</title>
+    <link rel="icon" type="image/png" href="/img/logo.jpg">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .rekap-card {
+            border-radius: 0.75rem;
+        }
+
+        .rekap-filter {
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+    </style>
+</head>
+
+<body class="bg-light">
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-light bg-white sticky-top border-bottom">
+    <div class="container-fluid">
+      <span class="navbar-brand fw-semibold">Pilih Produk</span>
+      <div class="ms-auto d-flex gap-2">
+        <a href="/" class="btn btn-sm btn-outline-secondary">Home</a>
+        <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
+        <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
+      </div>
+    </div>
+  </nav>
+
+    <!-- Filter -->
+    <div class="rekap-filter bg-white p-2 border-bottom">
+        <div class="d-flex gap-2 mb-2">
+            <button class="btn btn-sm btn-outline-primary flex-fill" data-range="today">Hari ini</button>
+            <button class="btn btn-sm btn-outline-primary flex-fill" data-range="week">Minggu ini</button>
+            <button class="btn btn-sm btn-outline-primary flex-fill" data-range="month">Bulan ini</button>
+            <button class="btn btn-sm btn-outline-primary flex-fill" data-range="custom">Pilih Tanggal</button>
+        </div>
+        <div id="customRange" class="row g-2 d-none">
+            <div class="col">
+                <input type="date" id="startDate" class="form-control form-control-sm">
+            </div>
+            <div class="col">
+                <input type="date" id="endDate" class="form-control form-control-sm">
+            </div>
+            <div class="col-auto">
+                <button id="btnApplyRange" class="btn btn-sm btn-primary">Terapkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- List Orders -->
+    <div class="container py-3">
+        <div id="rekapList" class="row g-2"></div>
+    </div>
+
+    <script>
+        function fmt(n) { return Number(n || 0).toLocaleString('id-ID'); }
+
+        async function loadRekap(params = {}) {
+            const query = new URLSearchParams(params).toString();
+            const res = await fetch('/api/orders/rekap?' + query);
+            const data = await res.json();
+
+            const list = document.getElementById("rekapList");
+            list.innerHTML = "";
+            if (!data.length) {
+                list.innerHTML = "<p class='text-center text-muted'>Tidak ada data</p>";
+                return;
+            }
+
+            data.forEach(o => {
+                const col = document.createElement("div");
+                col.className = "col-12";
+
+                col.innerHTML = `
+        <div class="card shadow-sm rekap-card">
+          <button class="border-0 bg-transparent text-start w-100 p-2 d-flex justify-content-between align-items-center" data-toggle="order">
+            <div>
+              <div class="fw-bold">#${o.id}</div>
+              <div class="small text-muted">${o.created_wib}</div>
+            </div>
+            <div class="text-end">
+              <div class="fw-bold text-primary">Rp ${fmt(o.total)}</div>
+              <div class="small">${o.metode_pembayaran || '-'}</div>
+            </div>
+          </button>
+
+          <div class="border-top px-2 pb-2 collapse" id="order-${o.id}">
+            <div class="table-responsive">
+              <table class="table table-sm mb-2">
+                <tbody>
+                  ${(o.items || []).map(it => `
+                    <tr>
+                        <td class="w-25"><img src="/img/${it.photo}" alt="${it.product_name}" class="img-fluid rounded" style="max-width:40px; max-height:40px; object-fit:cover;"></td>
+                        <td class="w-50">${it.product_name}</td>
+                        <td class="text-nowrap">x ${it.quantity}</td>
+                        <td class="text-nowrap">Rp ${fmt(it.product_price)}</td>
+                        <td class="text-end text-nowrap">Rp ${fmt(it.subtotal)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+            <div class="d-flex justify-content-between px-1">
+              <div class="fw-semibold">Total</div>
+              <div class="fw-bold text-primary">Rp ${fmt(o.total)}</div>
+            </div>
+          </div>
+        </div>
+      `;
+                list.appendChild(col);
+
+                // toggle buka/tutup detail
+                const btn = col.querySelector("[data-toggle='order']");
+                const panel = col.querySelector(`#order-${o.id}`);
+                btn.addEventListener("click", () => {
+                    panel.classList.toggle("collapse");
+                });
+            });
+        }
+
+        // === Filter event (ini yang saya maksud "sisa script filter") ===
+        document.querySelectorAll("[data-range]").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const range = btn.getAttribute("data-range");
+                if (range === "custom") {
+                    document.getElementById("customRange").classList.remove("d-none");
+                } else {
+                    document.getElementById("customRange").classList.add("d-none");
+                    loadRekap({ range });
+                }
+            });
+        });
+
+        document.getElementById("btnApplyRange").addEventListener("click", () => {
+            const start = document.getElementById("startDate").value;
+            const end = document.getElementById("endDate").value;
+            if (start && end) {
+                loadRekap({ range: "custom", start, end });
+            }
+        });
+
+        // initial load → tampilkan "Hari ini" saat pertama buka
+        loadRekap({ range: "today" });
+    </script>
+
+</body>
+
+</html>
