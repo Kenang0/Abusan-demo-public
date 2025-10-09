@@ -397,7 +397,11 @@
 
             <div class="mb-3">
               <label class="form-label">Harga (Rp)</label>
-              <input name="price" type="number" min="0" step="1" class="form-control" required />
+              <div class="input-group">
+                <span class="input-group-text">Rp</span>
+                <input name="price" type="text" inputmode="numeric" class="form-control text-end" placeholder="0" required />
+              </div>
+              <div class="form-text">Ketik angka saja, pemisah ribuan otomatis.</div>
             </div>
 
             <div class="mb-3">
@@ -448,7 +452,11 @@
 
             <div class="mb-3">
               <label class="form-label">Harga (Rp)</label>
-              <input name="price" type="number" min="0" step="1" class="form-control" required />
+              <div class="input-group">
+                <span class="input-group-text">Rp</span>
+                <input name="price" type="text" inputmode="numeric" class="form-control text-end" placeholder="0" required />
+              </div>
+              <div class="form-text">Ketik angka saja, pemisah ribuan otomatis.</div>
             </div>
 
             <div class="mb-3">
@@ -527,6 +535,11 @@ const bsModal = id => {
 const IMG_PREFIX = '/img/';
 const fmtIDR = n => new Intl.NumberFormat('id-ID').format(Number(n||0));
 const fmtNumber = n => new Intl.NumberFormat('id-ID').format(Number(n||0));
+const onlyDigits = (v='') => String(v).replace(/\D/g,'');
+const fmtDigits  = (v='') => {
+  const d = onlyDigits(v);
+  return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+};
 
 async function apiJSON(url, opts={}) {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
@@ -592,6 +605,15 @@ function bindKategoriCombo(form){
     if (sel.value === '__other') { baru.classList.remove('d-none'); baru.focus(); }
     else { baru.classList.add('d-none'); baru.value=''; }
   });
+}
+
+function bindPriceFormatter(form){
+  if (!form) return;
+  const input = form.querySelector('input[name="price"]');
+  if (!input) return;
+  input.addEventListener('input', ()=>{ input.value = fmtDigits(input.value); });
+  // format awal jika sudah ada value
+  input.value = fmtDigits(input.value);
 }
 
 /* ================== Rendering ================== */
@@ -733,7 +755,7 @@ function bindRowActions(){
       const idField = f?.querySelector('input[name="id"]');
       if (idField) idField.value = btn.dataset.id || '';
       f.name.value  = btn.dataset.name || '';
-      f.price.value = btn.dataset.price || 0;
+      f.price.value = fmtDigits(btn.dataset.price || 0);
 
       const sel  = f.querySelector('select[name="kategori"]');
       const baru = f.querySelector('input[name="kategori_baru"]');
@@ -773,7 +795,11 @@ function bindRowActions(){
 /* ================== Forms submit ================== */
 $('#formAdd')?.addEventListener('submit', async (e)=>{
   e.preventDefault();
-  const fd = new FormData(e.target);
+  const form = e.target;
+  const priceInput = form.querySelector('input[name="price"]');
+  const orig = priceInput ? priceInput.value : '';
+  if (priceInput) priceInput.value = onlyDigits(priceInput.value);
+  const fd = new FormData(form);
 
   if (fd.get('kategori') === '__other') fd.set('kategori', (fd.get('kategori_baru')||'').trim());
   fd.delete('kategori_baru');
@@ -782,17 +808,25 @@ $('#formAdd')?.addEventListener('submit', async (e)=>{
     const res = await fetch('/api/produk', { method:'POST', body: fd });
     if (!res.ok) throw new Error(await res.text());
     bsModal('modalAdd').hide();
-    e.target.reset();
+    form.reset();
     const preview = $('#addPreview');
     if (preview){ preview.style.display='none'; preview.src=''; }
     await refreshTable({ keepPage: false });
     showToast('Produk berhasil ditambahkan.', 'success');
-  }catch(err){ showToast('Gagal menambah produk: ' + err.message, 'danger'); }
+  }catch(err){
+    // kembalikan tampilan format jika gagal
+    if (priceInput) priceInput.value = fmtDigits(orig);
+    showToast('Gagal menambah produk: ' + err.message, 'danger');
+  }
 });
 
 $('#formEdit')?.addEventListener('submit', async (e)=>{
   e.preventDefault();
-  const fd = new FormData(e.target);
+  const form = e.target;
+  const priceInput = form.querySelector('input[name="price"]');
+  const orig = priceInput ? priceInput.value : '';
+  if (priceInput) priceInput.value = onlyDigits(priceInput.value);
+  const fd = new FormData(form);
   const id = fd.get('id');
 
   if (fd.get('kategori') === '__other') fd.set('kategori', (fd.get('kategori_baru')||'').trim());
@@ -808,7 +842,10 @@ $('#formEdit')?.addEventListener('submit', async (e)=>{
     bsModal('modalEdit').hide();
     await refreshTable({ keepPage: true });
     showToast('Produk berhasil diperbarui.', 'success');
-  }catch(err){ showToast('Gagal mengubah produk: ' + err.message, 'danger'); }
+  }catch(err){
+    if (priceInput) priceInput.value = fmtDigits(orig);
+    showToast('Gagal mengubah produk: ' + err.message, 'danger');
+  }
 });
 
 $('#formDelete')?.addEventListener('submit', async (e)=>{
@@ -844,6 +881,8 @@ bindPreview($('#formAdd input[name="photo"]'),  $('#addPreview'));
 bindPreview($('#formEdit input[name="photo"]'), $('#editPreview'));
 bindKategoriCombo($('#formAdd'));
 bindKategoriCombo($('#formEdit'));
+bindPriceFormatter($('#formAdd'));
+bindPriceFormatter($('#formEdit'));
     </script>
 
 

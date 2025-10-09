@@ -88,7 +88,7 @@ function updateCartBar() {
 
   if (totalQty > 0) {
     bar.classList.remove("d-none");
-    sum.textContent = `${totalQty} item &bull; Rp ${formatIDR(total)}`;
+    sum.textContent = `${totalQty} item Rp ${formatIDR(total)}`;
     const h = bar.offsetHeight || 64;
     document.body.style.paddingBottom = `${h + 12}px`;
   } else {
