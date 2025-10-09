@@ -111,11 +111,31 @@ function upsertCart({ id, name, price, photo }, deltaQty) {
   }
   writeCart(cart);
   updateCartBar();
+  syncAllCardQty();
 }
 
 function removeFromCart(id) {
   writeCart(readCart().filter(x => String(x.id) !== String(id)));
   updateCartBar();
+  syncAllCardQty();
+}
+
+// helper: dapatkan qty item tertentu dari cart
+function getCartItemQty(id) {
+  const item = readCart().find(x => String(x.id) === String(id));
+  return item ? Number(item.qty) : 0;
+}
+
+// sinkronkan qty di semua kartu produk dengan cart
+function syncAllCardQty() {
+  const cart = readCart();
+  document.querySelectorAll(".product-card").forEach(card => {
+    const id = card?.dataset?.id;
+    if (!id) return;
+    const qty = cart.find(x => String(x.id) === String(id))?.qty || 0;
+    const input = card.querySelector(".qty-input");
+    if (input) input.value = String(qty);
+  });
 }
 
 // render modal keranjang
@@ -183,38 +203,21 @@ document.addEventListener("click", (e) => {
 
   if (e.target.closest(".btn-qty")) {
     const btn = e.target.closest(".btn-qty");
-    const wrap = btn.closest(".qty-group");
-    const input = wrap.querySelector(".qty-input");
-    const type = btn.dataset.type;
-    let val = parseInt(input.value || "0", 10);
-    if (Number.isNaN(val) || val < 0) val = 0;
-    input.value = (type === "inc") ? val + 1 : Math.max(0, val - 1);
-    return;
-  }
+    const card = btn.closest(".product-card");
+    if (!card) return;
 
-  if (e.target.closest(".btn-add")) {
-    const btn = e.target.closest(".btn-add");
-    const card = btn.closest(".card");
-    const qty = parseInt(card.querySelector(".qty-input").value || "0", 10);
     const item = {
-      id: btn.dataset.id,
-      name: btn.dataset.name,
-      price: Number(btn.dataset.price),
-      photo: btn.dataset.photo || ""
+      id: card.dataset.id,
+      name: card.dataset.name,
+      price: Number(card.dataset.price),
+      photo: card.dataset.photo || ""
     };
-    if (!Number.isFinite(qty) || qty < 1) {
-      alert("Silakan tambah jumlah minimal 1 sebelum masuk keranjang.");
-      return;
-    }
-    upsertCart(item, qty);
-    // reset qty back to 0 after successful add
-    const qtyInput = card.querySelector(".qty-input");
-    if (qtyInput) qtyInput.value = "0";
 
-    btn.disabled = true;
-    const old = btn.textContent;
-    btn.textContent = "Ditambahkan!";
-    setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 700);
+    const delta = btn.dataset.type === "inc" ? 1 : -1;
+    upsertCart(item, delta);
+
+    const input = card.querySelector(".qty-input");
+    if (input) input.value = String(getCartItemQty(item.id));
     return;
   }
 });
@@ -239,6 +242,7 @@ categorySelect?.addEventListener("change", applyFilter);
 // init + recalc on resize
 updateCartBar();
 applyFilter();
+syncAllCardQty();
 window.addEventListener("resize", () => {
   const bar = document.getElementById("cartBar");
   if (bar && !bar.classList.contains("d-none")) {

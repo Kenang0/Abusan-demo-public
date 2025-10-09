@@ -8,6 +8,12 @@
 
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* Batasi tinggi chart agar tidak memanjang ke bawah */
+    .chart-wrap { height: 320px; max-height: 60vh; }
+    @media (min-width: 992px){ .chart-wrap { height: 380px; } }
+    #salesChart{ width: 100% !important; height: 100% !important; }
+  </style>
 </head>
 <body class="bg-light">
   <!-- Navbar -->
@@ -24,8 +30,8 @@
 
   <!-- Filter -->
   <div class="bg-white p-2 border-bottom">
-    <div class="d-flex gap-2 mb-2">
-      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="day">Harian</button>
+    <div class="d-flex gap-2 mb-2 flex-wrap">
+      <button class="btn btn-sm btn-outline-primary flex-fill" data-range="day">Hari Ini</button>
       <button class="btn btn-sm btn-outline-primary flex-fill" data-range="week">Mingguan</button>
       <button class="btn btn-sm btn-outline-primary flex-fill" data-range="month">Bulanan</button>
       <button class="btn btn-sm btn-outline-primary flex-fill" data-range="year">Tahunan</button>
@@ -41,12 +47,43 @@
       <div class="col-auto">
         <button id="btnApplyRange" class="btn btn-sm btn-primary">Terapkan</button>
       </div>
-    </div>
+  </div>
+  </div>
+
+  <!-- Deskripsi Range Terpilih -->
+  <div class="container pt-2">
+    <div id="rangeInfo" class="text-muted small"></div>
   </div>
 
   <!-- Chart -->
   <div class="container py-3">
-    <canvas id="salesChart" height="200"></canvas>
+    <!-- KPI Ringkas (tidak mengganggu chart) -->
+    <div class="row g-3 mb-3">
+      <div class="col-12 col-md-6">
+        <div class="card shadow-sm border-0">
+          <div class="card-body py-2">
+            <div class="text-muted small">Omzet</div>
+            <div id="sumRevenue" class="fw-bold fs-5">Rp 0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="card shadow-sm border-0">
+          <div class="card-body py-2">
+            <div class="text-muted small">Jumlah Order</div>
+            <div id="sumOrders" class="fw-bold fs-5">0</div>
+          </div>
+        </div>
+      </div>
+      
+    </div>
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <div class="chart-wrap">
+          <canvas id="salesChart"></canvas>
+        </div>
+      </div>
+    </div>
   </div>
 
 <script>
@@ -55,13 +92,67 @@
   // formatter Rupiah
   const fmtIDR = n => 'Rp ' + Number(n||0).toLocaleString('id-ID');
 
+  // bantu: tanggal Indonesia
+  const fmtDate = (d) => d.toLocaleDateString('id-ID', { day:'2-digit', month:'short', year:'numeric' }).replaceAll('.', '');
+  function describeRange(params){
+    const range = params?.range || 'day';
+    const now = new Date();
+    let title = '';
+    let period = '';
+
+    if (range === 'day') {
+      title = 'Hari ini';
+      period = fmtDate(now);
+    } else if (range === 'week') {
+      title = 'Mingguan';
+      const dow = (now.getDay() + 6) % 7; // 0=Senin
+      const start = new Date(now); start.setDate(now.getDate() - dow);
+      const end = new Date(start); end.setDate(start.getDate() + 6);
+      period = `${fmtDate(start)} - ${fmtDate(end)}`;
+    } else if (range === 'month') {
+      title = 'Bulanan';
+      const y = now.getFullYear(); const m = now.getMonth();
+      const start = new Date(y, m, 1);
+      const end = new Date(y, m + 1, 0);
+      period = `${fmtDate(start)} - ${fmtDate(end)}`;
+    } else if (range === 'year') {
+      title = 'Tahunan';
+      const y = now.getFullYear();
+      const start = new Date(y, 0, 1);
+      const end = new Date(y, 11, 31);
+      period = `${fmtDate(start)} - ${fmtDate(end)}`;
+    } else if (range === 'custom' && params.start && params.end) {
+      title = 'Custom';
+      const start = new Date(params.start);
+      const end = new Date(params.end);
+      period = `${fmtDate(start)} - ${fmtDate(end)}`;
+    }
+    const el = document.getElementById('rangeInfo');
+    if (el) {
+      const map = { day:'Hari ini', week:'Mingguan', month:'Bulanan', year:'Tahunan', custom:'Custom' };
+      const lbl = map[range] || range;
+      el.textContent = `Data penjualan berdasarkan ${lbl}. Periode: ${period}`;
+    }
+  }
+
   async function loadAnalytics(params = { range: "day" }) {
     const res = await fetch('/api/orders/analytics?' + new URLSearchParams(params));
     const { unit, rows } = await res.json();
 
+    // tampilkan deskripsi range
+    describeRange(params);
+
     const labels = rows.map(r => r.label);
     const totals  = rows.map(r => Number(r.total_penjualan || 0));
     const counts  = rows.map(r => Number(r.jumlah_order || 0));
+
+    // ringkasan aman (hanya jika elemen ada)
+    const sumRevenue = totals.reduce((a,b)=>a+b,0);
+    const sumOrders  = counts.reduce((a,b)=>a+b,0);
+    const elRev = document.getElementById('sumRevenue');
+    const elOrd = document.getElementById('sumOrders');
+    if (elRev) elRev.textContent = fmtIDR(sumRevenue);
+    if (elOrd) elOrd.textContent = (sumOrders||0).toLocaleString('id-ID');
 
     const ctx = document.getElementById("salesChart").getContext("2d");
     if (chart) chart.destroy();
@@ -145,6 +236,11 @@
   document.querySelectorAll("[data-range]").forEach(btn => {
     btn.addEventListener("click", () => {
       const range = btn.getAttribute("data-range");
+      // toggle active state
+      document.querySelectorAll('[data-range]').forEach(b => b.classList.remove('btn-primary'));
+      document.querySelectorAll('[data-range]').forEach(b => b.classList.add('btn-outline-primary'));
+      btn.classList.remove('btn-outline-primary');
+      btn.classList.add('btn-primary');
       if (range === "custom") {
         document.getElementById("customRange").classList.remove("d-none");
       } else {
@@ -161,6 +257,8 @@
   });
 
   // pertama kali: harian
+  const firstBtn = document.querySelector('[data-range="day"]');
+  if (firstBtn) { firstBtn.classList.remove('btn-outline-primary'); firstBtn.classList.add('btn-primary'); }
   loadAnalytics({ range: "day" });
 </script>
 

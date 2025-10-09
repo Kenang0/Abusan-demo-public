@@ -104,7 +104,7 @@
     <div id="productGrid" class="row g-3">
       <% (products || []).forEach(p=> { %>
         <div class="col-6" data-name="<%= (p.name||'').toLowerCase() %>" data-category="<%= (p.category||'Lainnya') %>">
-          <div class="card h-100 shadow-sm border-0 product-card">
+          <div class="card h-100 shadow-sm border-0 product-card" data-id="<%= p.id %>" data-name="<%= p.name %>" data-price="<%= p.price %>" data-photo="<%= p.photo || '' %>"> 
             <div class="ratio ratio-1x1 bg-body-tertiary rounded-top overflow-hidden">
               <img src="<%= p.photo || '/img/product-placeholder.png' %>" class="w-100 h-100 object-fit-cover"
                 alt="<%= p.name %>">
@@ -121,17 +121,12 @@
               </div>
 
 
-              <div class="d-flex align-items-center gap-2 mt-auto">
-                <div class="btn-group qty-group" role="group" aria-label="qty">
+              <div class="d-flex align-items-center mt-auto">
+                <div class="btn-group qty-group w-100" role="group" aria-label="qty">
                   <button class="btn btn-outline-secondary btn-sm btn-qty" data-type="dec">-</button>
-                  <input type="text" class="form-control form-control-sm text-center qty-input" value="0"
-                    inputmode="numeric" pattern="[0-9]*">
+                  <input type="text" class="form-control form-control-sm text-center qty-input" value="0" disabled>
                   <button class="btn btn-outline-secondary btn-sm btn-qty" data-type="inc">+</button>
                 </div>
-                <button class="btn btn-primary btn-sm flex-grow-1 btn-add" data-id="<%= p.id %>"
-                  data-name="<%= p.name %>" data-price="<%= p.price %>" data-photo="<%= p.photo || '' %>">
-                  Tambah
-                </button>
               </div>
             </div>
           </div>

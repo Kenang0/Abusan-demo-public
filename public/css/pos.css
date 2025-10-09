@@ -1,6 +1,17 @@
 .product-card img { object-fit: cover; }
-.qty-group { width: 110px; }
-.qty-input { width: 48px; }
+.qty-group { 
+  width: 100%;
+  display: inline-flex; /* override bootstrap btn-group inline-flex */
+  gap: .5rem; /* beri jarak antar tombol */
+}
+.qty-group .btn { flex: 1 1 0; }
+.qty-input { width: 56px; flex: 0 0 56px; pointer-events: none; background: #f8f9fa; }
+/* Kembalikan radius karena btn-group biasanya menyatukan sisi kiri/kanan */
+.qty-group.btn-group > .btn { border-radius: .375rem !important; }
+
+/* Perbesar area tekan tombol biar nyaman */
+.qty-group .btn.btn-sm { padding-top: .5rem; padding-bottom: .5rem; font-weight: 600; }
+.qty-input.form-control-sm { padding-top: .45rem; padding-bottom: .45rem; font-weight: 600; }
 .cart-bar {
   position: fixed;
   left: 0; right: 0; bottom: 0;
