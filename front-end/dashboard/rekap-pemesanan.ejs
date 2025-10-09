@@ -106,6 +106,30 @@
       opacity: .6;
       background: #ffe4e6;
     }
+
+    /* Perbaikan scroll modal di mobile/tablet: gunakan behavior Bootstrap */
+    .modal { --bs-modal-margin: .5rem; }
+    /* Pastikan latar modal selalu putih (tidak terlihat abu-abu di tepi) */
+    #editOrderModal .modal-content{ background:#fff; }
+    #editOrderModal .modal-body{ background:#fff; }
+    #editOrderModal .modal-footer{ background:#fff; border-top:1px solid #e9ecef; }
+
+    /* Perapian UI modal edit di mobile */
+    @media (max-width: 576px){
+      /* jadikan benar-benar fullscreen tanpa margin & tanpa radius */
+      #editOrderModal{ --bs-modal-margin: 0; }
+      #editOrderModal .modal-dialog{ margin: 0 !important; width: 100vw; max-width: none; }
+      #editOrderModal .modal-content{ border-radius: 0; min-height: 100svh; min-height: 100dvh; display:flex; flex-direction:column; }
+      #editOrderModal .modal-body{ padding: .75rem; flex:1 1 auto; min-height:0; background:#fff; }
+
+      #editOrderModal .item-row{ padding: .75rem; border-radius: .6rem; }
+      #editOrderModal .item-row .input-group{ width: 7.5rem; }
+      /* biar subtotal turun ke baris bawah jika sempit */
+      #editOrderModal .item-row .d-flex.align-items-center.gap-2{ flex-wrap: wrap; }
+      #editOrderModal .item-row .d-flex.align-items-center.gap-2 > .text-secondary{ width: 100%; }
+      /* footer tetap terlihat saat scroll */
+      #editOrderModal .modal-footer{ position: sticky; bottom: 0; background: #fff; z-index: 2; }
+    }
   </style>
 </head>
 
@@ -206,7 +230,7 @@
 
     <div class="card-rounded p-4 mb-4">
       <form class="row g-3 align-items-end" method="get" action="">
-        <div class="col-md-4">
+        <div class="col-md-3">
           <label for="preset-select" class="form-label small text-secondary">Rentang Waktu</label>
           <select class="form-select" id="preset-select" name="preset">
             <option value="today" <%= selectedPreset==='today'?'selected':'' %>>Hari ini</option>
@@ -226,7 +250,7 @@
           <label for="end-date" class="form-label small text-secondary">Sampai</label>
           <input type="date" class="form-control" id="end-date" name="end" value="<%= endValue %>">
         </div>
-        <div class="col-md-2 d-flex gap-2">
+        <div class="col-md-3 d-flex gap-2">
           <button type="submit" class="btn btn-primary flex-grow-1">Terapkan</button>
           <a href="/dashboard/rekap-pemesanan" class="btn btn-outline-secondary">Reset</a>
         </div>
@@ -310,7 +334,7 @@
               <th>Waktu</th>
               <th>Metode Pembayaran</th>
               <th>Ringkasan Item</th>
-              <th class="text-end">Total</th>
+              <th class="text-end">Total(Rp)</th>
               <th class="text-end">Aksi</th>
             </tr>
           </thead>
@@ -329,7 +353,7 @@
                       <div class="text-secondary small fst-italic mt-1">Catatan: <%= order.note %></div>
                     <% } %>
                   </td>
-                  <td class="text-end">Rp <%= new Intl.NumberFormat('id-ID').format(order.total) %></td>
+                  <td class="text-end">Rp<%= new Intl.NumberFormat('id-ID').format(order.total) %></td>
                   <td class="text-end order-actions">
                     <button type="button"
                             class="btn btn-sm btn-outline-primary btn-icon"
@@ -359,7 +383,7 @@
   </main>
 
   <div class="modal fade" id="editOrderModal" tabindex="-1" aria-labelledby="editOrderModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-fullscreen-md-down">
       <div class="modal-content">
         <form method="post" id="edit-order-form">
           <div class="modal-header">
@@ -461,6 +485,26 @@
       const totalLabel = document.getElementById('edit-total-label');
       const summaryInfo = document.getElementById('edit-summary-info');
 
+      // Jaga jarak konten dengan footer sticky pada layar kecil
+      const updateFooterPadding = () => {
+        const body = editModal.querySelector('.modal-body');
+        const footer = editModal.querySelector('.modal-footer');
+        if (!body || !footer) return;
+        const isMobile = window.matchMedia('(max-width: 576px)').matches;
+        if (isMobile) {
+          const h = footer.offsetHeight || 64;
+          body.style.paddingBottom = `${h + 12}px`;
+        } else {
+          body.style.paddingBottom = '';
+        }
+      };
+      window.addEventListener('resize', updateFooterPadding);
+      editModal.addEventListener('shown.bs.modal', updateFooterPadding);
+      editModal.addEventListener('hidden.bs.modal', () => {
+        const body = editModal.querySelector('.modal-body');
+        if (body) body.style.paddingBottom = '';
+      });
+
       const formatCurrency = (value) => {
         return new Intl.NumberFormat('id-ID').format(Math.round(Number(value) || 0));
       };
@@ -504,6 +548,7 @@
         }
 
         updateTotals();
+        updateFooterPadding();
       };
 
       const updateTotals = () => {
@@ -596,6 +641,7 @@
 </body>
 
 </html>
+
 
 
 
