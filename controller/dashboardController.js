@@ -6,6 +6,8 @@ import { getOrderRecap, updateOrderWithItems, deleteOrder } from '../services/or
 
 const DEFAULT_RECAP_PATH = '/dashboard/rekap-pemesanan';
 
+const LOCAL_TZ = process.env.APP_TZ || 'Asia/Jakarta';
+
 const formatCurrency = (value) => {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return null;
   return `Rp ${new Intl.NumberFormat('id-ID').format(Number(value))}`;
@@ -81,13 +83,13 @@ const formatDateRangeLabel = (startDate, endDate) => {
 
 const formatDateLabel = (date) => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: LOCAL_TZ });
 };
 
 const formatDateTimeLabel = (value) => {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: LOCAL_TZ });
 };
 
 const formatChangeValue = (entry, value) => {

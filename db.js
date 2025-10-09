@@ -26,5 +26,12 @@ const pool = new Pool({
   }
 });
 
+// Pastikan semua koneksi DB menggunakan timezone lokal (default: Asia/Jakarta)
+const APP_TZ = process.env.APP_TZ || "Asia/Jakarta";
+pool.on("connect", (client) => {
+  client.query(`SET TIME ZONE '${APP_TZ}'`).catch((err) => {
+    console.error("Gagal set timezone sesi Postgres:", err);
+  });
+});
 
-  export default pool;
+export default pool;
