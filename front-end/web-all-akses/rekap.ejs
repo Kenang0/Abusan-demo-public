@@ -17,22 +17,32 @@
             top: 0;
             z-index: 10;
         }
+        /* navbar collapse rapi pada layar kecil */
+        @media (max-width: 576px){
+          .waa-nav { gap: .5rem !important; width: 100%; }
+          .waa-nav .btn { width: 100%; text-align: center; }
+        }
     </style>
 </head>
 
 <body class="bg-light">
 
     <!-- Navbar -->
-    <nav class="navbar navbar-light bg-white sticky-top border-bottom">
-    <div class="container-fluid">
-      <span class="navbar-brand fw-semibold">Pilih Produk</span>
-      <div class="ms-auto d-flex gap-2">
-        <a href="/" class="btn btn-sm btn-outline-secondary">Home</a>
-        <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
-        <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
+    <nav class="navbar navbar-light bg-white sticky-top border-bottom navbar-expand-md">
+      <div class="container-fluid">
+        <span class="navbar-brand fw-semibold">Pilih Produk</span>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#waaNavRekap" aria-controls="waaNavRekap" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse justify-content-end" id="waaNavRekap">
+          <div class="navbar-nav ms-auto gap-2 waa-nav">
+            <a href="/" class="btn btn-sm btn-outline-secondary">Home</a>
+            <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
+            <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
+          </div>
+        </div>
       </div>
-    </div>
-  </nav>
+    </nav>
 
     <!-- Filter -->
     <div class="rekap-filter bg-white p-2 border-bottom">
@@ -60,6 +70,7 @@
         <div id="rekapList" class="row g-2"></div>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         function fmt(n) { return Number(n || 0).toLocaleString('id-ID'); }
 

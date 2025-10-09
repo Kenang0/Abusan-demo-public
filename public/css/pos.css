@@ -76,3 +76,9 @@ body.pad-for-cart{
 @media (min-width: 992px){
   .cart-bar { position: sticky; bottom: 0; }
 }
+
+/* Web All Akses navbar: rapi di layar kecil */
+@media (max-width: 576px){
+  .waa-nav { gap: .5rem !important; width: 100%; }
+  .waa-nav .btn { width: 100%; text-align: center; }
+}

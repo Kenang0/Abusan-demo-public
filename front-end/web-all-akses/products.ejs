@@ -68,13 +68,18 @@
 <body class="bg-light">
 
   <!-- Top bar -->
-  <nav class="navbar navbar-light bg-white sticky-top border-bottom">
+  <nav class="navbar navbar-light bg-white sticky-top border-bottom navbar-expand-md">
     <div class="container-fluid">
       <span class="navbar-brand fw-semibold">Pilih Produk</span>
-      <div class="ms-auto d-flex gap-2">
-        <a href="/" class="btn btn-sm btn-outline-secondary">Home</a>
-        <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
-        <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#waaNavProducts" aria-controls="waaNavProducts" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse justify-content-end" id="waaNavProducts">
+        <div class="navbar-nav ms-auto gap-2 waa-nav">
+          <a href="/" class="btn btn-sm btn-outline-secondary">Home</a>
+          <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
+          <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
+        </div>
       </div>
     </div>
   </nav>

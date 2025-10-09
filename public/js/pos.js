@@ -346,6 +346,10 @@ async function submitOrder() {
     writeCart([]);
     updateCartBar();
     renderCartModal();
+    // pastikan semua qty di kartu kembali 0
+    if (typeof syncAllCardQty === "function") {
+      syncAllCardQty();
+    }
 
     if (cashInput) {
       cashInput.value = "";
@@ -369,4 +373,3 @@ document.addEventListener("click", (e) => {
     submitOrder();
   }
 });
-
