@@ -186,23 +186,30 @@ document.addEventListener("click", (e) => {
     const wrap = btn.closest(".qty-group");
     const input = wrap.querySelector(".qty-input");
     const type = btn.dataset.type;
-    let val = parseInt(input.value || "1", 10);
-    if (Number.isNaN(val) || val < 1) val = 1;
-    input.value = (type === "inc") ? val + 1 : Math.max(1, val - 1);
+    let val = parseInt(input.value || "0", 10);
+    if (Number.isNaN(val) || val < 0) val = 0;
+    input.value = (type === "inc") ? val + 1 : Math.max(0, val - 1);
     return;
   }
 
   if (e.target.closest(".btn-add")) {
     const btn = e.target.closest(".btn-add");
     const card = btn.closest(".card");
-    const qty = parseInt(card.querySelector(".qty-input").value || "1", 10);
+    const qty = parseInt(card.querySelector(".qty-input").value || "0", 10);
     const item = {
       id: btn.dataset.id,
       name: btn.dataset.name,
       price: Number(btn.dataset.price),
       photo: btn.dataset.photo || ""
     };
-    upsertCart(item, Math.max(1, qty));
+    if (!Number.isFinite(qty) || qty < 1) {
+      alert("Silakan tambah jumlah minimal 1 sebelum masuk keranjang.");
+      return;
+    }
+    upsertCart(item, qty);
+    // reset qty back to 0 after successful add
+    const qtyInput = card.querySelector(".qty-input");
+    if (qtyInput) qtyInput.value = "0";
 
     btn.disabled = true;
     const old = btn.textContent;

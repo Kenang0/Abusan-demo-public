@@ -97,20 +97,16 @@ const buildResetViewModel = ({ token, record = null }) => {
 };
 
 export const showLogin = (req, res) => {
-  res.render('login', { data: { email: '', remember: false }, errors: [], success: null });
+  res.render('login', { data: { email: '' }, errors: [], success: null });
 };
 
 export const handleLogin = async (req, res) => {
   const { email, password } = req.body;
-  const rememberRaw = req.body?.remember;
-  const rememberRequested = typeof rememberRaw === 'string'
-    ? ['1', 'true', 'on'].includes(rememberRaw.toLowerCase())
-    : Boolean(rememberRaw);
 
   const errors = [];
   if (!email || !password) errors.push('Email & password wajib diisi.');
 
-  const viewData = { email, remember: rememberRequested };
+  const viewData = { email };
 
   if (errors.length) {
     return res.render('login', { data: viewData, errors, success: null });
@@ -134,26 +130,20 @@ export const handleLogin = async (req, res) => {
     req.session.user = { id: user.id, full_name: user.full_name, email: user.email, role: user.role };
 
     try {
+      // Always-on remember-me: rotate any existing token and issue a new one
       const existingToken = getRememberCookie(req);
-      if (rememberRequested) {
-        if (existingToken) {
-          await deleteRememberToken(existingToken);
-        }
-        const issued = await createRememberToken({
-          userId: user.id,
-          userAgent: req.get('User-Agent'),
-          ip: req.ip,
-        });
-        setRememberCookie(res, issued.token);
-      } else {
-        if (existingToken) {
-          await deleteRememberToken(existingToken);
-        }
-        clearRememberCookie(res);
+      if (existingToken) {
+        await deleteRememberToken(existingToken);
       }
+      const issued = await createRememberToken({
+        userId: user.id,
+        userAgent: req.get('User-Agent'),
+        ip: req.ip,
+      });
+      setRememberCookie(res, issued.token);
     } catch (rememberErr) {
       console.error('Remember-me setup error:', rememberErr);
-      clearRememberCookie(res);
+      try { clearRememberCookie(res); } catch (noop) {}
     }
 
     return res.redirect('/dashboard');
