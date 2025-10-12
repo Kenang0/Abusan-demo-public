@@ -487,11 +487,28 @@ export const orderRecap = async (req, res) => {
     const itemsSold = ordersView.reduce((acc, order) => acc + order.itemCount, 0);
     const averageOrder = totalOrders ? revenue / totalOrders : 0;
 
+    // Breakdown metode pembayaran (Tunai vs QRIS)
+    const methodTotals = ordersView.reduce((acc, o) => {
+      const m = String(o.paymentMethod || '').toLowerCase();
+      const val = Number(o.total || 0);
+      if (m.includes('qris')) acc.qris += val;
+      else if (m.includes('tunai') || m.includes('cash')) acc.tunai += val;
+      return acc;
+    }, { tunai: 0, qris: 0 });
+    const methodCounts = ordersView.reduce((acc, o) => {
+      const m = String(o.paymentMethod || '').toLowerCase();
+      if (m.includes('qris')) acc.qris += 1;
+      else if (m.includes('tunai') || m.includes('cash')) acc.tunai += 1;
+      return acc;
+    }, { tunai: 0, qris: 0 });
+
     const summary = {
       totalOrders,
       revenue,
       averageOrder,
-      itemsSold
+      itemsSold,
+      methodTotals,
+      methodCounts
     };
 
     const paymentMethods = ['Tunai', 'QRIS'];
@@ -518,7 +535,7 @@ export const orderRecap = async (req, res) => {
       pageTitle: 'Rekap Pemesanan',
       orders: [],
       dailySummary: [],
-      summary: { totalOrders: 0, revenue: 0, averageOrder: 0, itemsSold: 0 },
+      summary: { totalOrders: 0, revenue: 0, averageOrder: 0, itemsSold: 0, methodTotals: { tunai: 0, qris: 0 }, methodCounts: { tunai: 0, qris: 0 } },
       paymentMethods: ['Tunai', 'QRIS'],
       flashSuccess,
       flashError: flashError || 'Rekap pemesanan belum dapat dimuat.',
