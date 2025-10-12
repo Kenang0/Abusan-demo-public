@@ -1,5 +1,7 @@
 // controllers/dashboardController.js
 import pool from '../db.js';
+import path from 'path';
+import { promises as fs } from 'fs';
 import { fetchProductLogs } from '../services/productLogs.js';
 import { fetchOrderLogs } from '../services/orderLogs.js';
 import { getOrderRecap, updateOrderWithItems, deleteOrder } from '../services/orderReports.js';
@@ -92,6 +94,24 @@ const formatDateTimeLabel = (value) => {
   return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: LOCAL_TZ });
 };
 
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+const startOfWeek = (date) => {
+  const d = startOfDay(date);
+  // ISO week: Monday start
+  const day = d.getDay(); // 0=Sun,1=Mon,...
+  const diff = (day === 0 ? -6 : 1 - day); // move to Monday
+  d.setDate(d.getDate() + diff);
+  return d;
+};
+const endOfWeek = (date) => {
+  const start = startOfWeek(date);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  return end;
+};
+const startOfMonth = (date) => new Date(date.getFullYear(), date.getMonth(), 1);
+const endOfMonth = (date) => new Date(date.getFullYear(), date.getMonth() + 1, 0);
+
 const formatChangeValue = (entry, value) => {
   if (value === null || value === undefined || value === '') return 'Tidak ada';
 
@@ -163,7 +183,7 @@ const buildOrderSnapshotSummary = (snapshot) => {
 };
 
 const buildRangeFromQuery = (query = {}) => {
-  const rawPreset = query.preset || '7d';
+  const rawPreset = query.preset || 'today';
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let preset = rawPreset;
@@ -171,9 +191,9 @@ const buildRangeFromQuery = (query = {}) => {
   let end = new Date(today);
 
   const defaultRange = () => {
-    preset = '7d';
+    // Default: hari ini
+    preset = 'today';
     start = new Date(today);
-    start.setDate(start.getDate() - 6);
     end = new Date(today);
   };
 
@@ -189,7 +209,10 @@ const buildRangeFromQuery = (query = {}) => {
       break;
     }
     case '7d': {
-      defaultRange();
+      start = new Date(today);
+      start.setDate(start.getDate() - 6);
+      end = new Date(today);
+      preset = '7d';
       break;
     }
     case '30d': {
@@ -507,6 +530,218 @@ export const orderRecap = async (req, res) => {
       rangeLabel: formatDateRangeLabel(range.startDate, range.endDate),
       currentPath: req.originalUrl
     });
+  }
+};
+
+// (di bawah ini: versi exportOrderRecapPdf dengan fallback HTML)
+
+// Helpers khusus export PDF
+const getMonthLastDate = (year, monthIndex) => {
+  // monthIndex: 0-11
+  return new Date(year, monthIndex + 1, 0).getDate();
+};
+
+const detectExportMode = (startDate, endDate) => {
+  const s = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  const e = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+  const sameDay = s.getTime() === e.getTime();
+  if (sameDay) return 'harian';
+
+  const firstOfMonth = s.getDate() === 1;
+  const lastDate = getMonthLastDate(e.getFullYear(), e.getMonth());
+  const isSameMonth = (s.getMonth() === e.getMonth()) && (s.getFullYear() === e.getFullYear());
+  const isWholeMonth = firstOfMonth && isSameMonth && (e.getDate() === lastDate);
+  // Anggap mode bulanan untuk month-to-date juga (awal bulan s.d. hari ini)
+  if (firstOfMonth && isSameMonth) return 'bulanan';
+
+  return 'mingguan';
+};
+
+const formatCurrencyId = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(Number(value) || 0))}`;
+
+export const exportOrderRecapPdf = async (req, res) => {
+  // Gunakan filter yang sama dengan halaman (preset/start/end)
+  const range = buildRangeFromQuery(req.query || {});
+
+  try {
+    const { orders, dailySummaries } = await getOrderRecap({
+      startDate: range.startDate,
+      endDate: range.endDate
+    });
+
+    // Hitung ringkasan umum
+    const totalOrders = orders.length;
+    const revenue = orders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+    const itemsSold = orders.reduce((acc, o) => acc + Number(o.itemCount || 0), 0);
+    const averageOrder = totalOrders ? revenue / totalOrders : 0;
+
+    // Breakdown metode pembayaran (Tunai vs QRIS)
+    let totalTunai = 0;
+    let totalQris = 0;
+    for (const o of orders) {
+      const method = String(o.paymentMethod || '').trim().toUpperCase();
+      if (method.includes('QRIS')) totalQris += Number(o.total || 0);
+      else if (method.includes('TUNAI') || method.includes('CASH')) totalTunai += Number(o.total || 0);
+      else {
+        // metode tak dikenal masuk ke Tunai? biarkan tak masuk breakdown
+      }
+    }
+
+    const summary = { totalOrders, revenue, itemsSold, averageOrder, totalTunai, totalQris };
+
+    const exportMode = detectExportMode(range.startDate, range.endDate);
+    // Build human-readable preset label from query param
+    const rawPreset = String(req.query?.preset || '').toLowerCase();
+    const humanPreset = (() => {
+      switch (rawPreset) {
+        case 'today': return 'hari ini';
+        case 'yesterday': return 'kemarin';
+        case 'week': return 'minggu ini';
+        case '7d': return '7 hari terakhir';
+        case '30d': return '30 hari terakhir';
+        case 'month': return 'bulan ini';
+        case 'day': return 'per tanggal';
+        case 'custom': return 'rentang tanggal';
+        default: return exportMode; // fallback ke deteksi
+      }
+    })();
+
+    // Siapkan HTML via EJS (render to string)
+    // methodTotals & methodCounts untuk template (tunai/qris/lain)
+    const methodTotals = orders.reduce((acc, o) => {
+      const m = String(o.paymentMethod || '').toLowerCase();
+      const val = Number(o.total || 0);
+      if (m.includes('qris')) acc.qris += val;
+      else if (m.includes('tunai') || m.includes('cash')) acc.tunai += val;
+      return acc;
+    }, { tunai: 0, qris: 0 });
+
+    const methodCounts = orders.reduce((acc, o) => {
+      const m = String(o.paymentMethod || '').toLowerCase();
+      if (m.includes('qris')) acc.qris += 1;
+      else if (m.includes('tunai') || m.includes('cash')) acc.tunai += 1;
+      return acc;
+    }, { tunai: 0, qris: 0 });
+
+    // Siapkan logo sebagai data URL agar tampil di PDF (tanpa base URL)
+    let logoSrc = null;
+    try {
+      const logoPath = path.resolve(process.cwd(), 'public', 'img', 'logo.jpg');
+      const buf = await fs.readFile(logoPath);
+      logoSrc = `data:image/jpeg;base64,${buf.toString('base64')}`;
+    } catch (e) {
+      logoSrc = null;
+    }
+
+    const viewData = {
+      pageTitle: 'Rekap Pemesanan',
+      rangeLabel: formatDateRangeLabel(range.startDate, range.endDate),
+      // kompatibilitas variabel template
+      period: exportMode,
+      periodTitle: humanPreset,
+      printedAt: new Date(),
+      logoSrc,
+      formatCurrency,
+      formatDateLabel,
+      // data
+      orders: orders.map((o) => ({
+        code: `ORD-${String(o.id).padStart(5, '0')}`,
+        createdAtLabel: formatDateTimeLabel(o.createdAt),
+        paymentMethod: o.paymentMethod,
+        itemSummary: o.itemSummary,
+        itemCount: o.itemCount,
+        total: o.total,
+        note: o.note || ''
+      })),
+      dailySummary: dailySummaries, // gunakan bentuk asli (memiliki field day)
+      summary: { totalOrders, revenue, averageOrder, itemsSold },
+      methodTotals,
+      methodCounts
+    };
+
+    // Render HTML
+    req.app.render('rekap-pemesanan-pdf', viewData, async (err, html) => {
+      if (err) {
+        console.error('Gagal render template PDF:', err);
+        return res.status(500).send('Gagal memproses template PDF');
+      }
+
+      // Coba gunakan Puppeteer (ESM atau require fallback)
+      let puppeteer = null;
+      try {
+        const mod = await import('puppeteer');
+        puppeteer = mod?.default || mod;
+      } catch (e1) {
+        try {
+          const { createRequire } = await import('module');
+          const require = createRequire(import.meta.url);
+          const mod = require('puppeteer');
+          puppeteer = mod?.default || mod;
+        } catch (e2) {
+          console.error('Puppeteer load error:', e1?.message || e1, '| fallback:', e2?.message || e2);
+          puppeteer = null;
+        }
+      }
+
+      if (!puppeteer) {
+        console.error('Puppeteer tidak tersedia: pastikan paket terpasang.');
+        return res.status(503).send('Export PDF sementara tidak tersedia. Hubungi admin untuk mengaktifkan mesin PDF.');
+      }
+
+      try {
+        const browser = await puppeteer.launch({
+          headless: 'new',
+          args: ['--no-sandbox', '--disable-setuid-sandbox'],
+          executablePath: (() => {
+            const fromEnv = process.env.PUPPETEER_EXECUTABLE_PATH || '';
+            if (fromEnv) return fromEnv;
+            const candidates = [
+              'C\\\\Program Files\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe',
+              'C\\\\Program Files (x86)\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe',
+              'C\\\\Program Files\\\\Microsoft\\\\Edge\\\\Application\\\\msedge.exe',
+              '/usr/bin/google-chrome',
+              '/usr/bin/chromium',
+              '/usr/bin/chromium-browser'
+            ];
+            try {
+              const fs = require('fs');
+              for (const p of candidates) {
+                if (fs.existsSync(p)) return p;
+              }
+            } catch (_) {}
+            return undefined;
+          })()
+        });
+        const page = await browser.newPage();
+        await page.setContent(html, { waitUntil: 'networkidle0' });
+        const pdfBuffer = await page.pdf({
+          format: 'A4',
+          printBackground: true,
+          margin: { top: '12mm', right: '12mm', bottom: '14mm', left: '12mm' }
+        });
+        await browser.close();
+
+        const pad2 = (n) => String(n).padStart(2, '0');
+        const formatForFile = (d) => `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`;
+        const startLabel = formatForFile(range.startDate);
+        const endLabel = formatForFile(range.endDate);
+        const datePart = exportMode === 'harian' ? startLabel : `${startLabel}_sampai_${endLabel}`;
+        const safePeriod = exportMode || 'periode';
+        const filename = `rekap-pemesanan-${safePeriod}_${datePart}.pdf`;
+
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        return res.send(pdfBuffer);
+      } catch (e) {
+        console.error('Gagal generate PDF:', e);
+        // fallback kirim HTML untuk dicetak manual
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        return res.send(`<!-- Fallback HTML karena gagal generate PDF -->${html}`);
+      }
+    });
+  } catch (err) {
+    console.error('Export PDF error:', err);
+    return res.status(500).send('Gagal membuat PDF rekap.');
   }
 };
 

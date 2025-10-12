@@ -107,6 +107,13 @@
       background: #ffe4e6;
     }
 
+    /* Penyesuaian tombol aksi filter agar rapi di tablet */
+    .filter-actions .btn { flex: 0 0 auto; white-space: nowrap; }
+    @media (min-width: 768px) and (max-width: 991.98px){
+      .filter-actions { gap: .5rem !important; }
+      .filter-actions .btn { padding: .3rem .6rem; font-size: .875rem; }
+    }
+
     /* Perbaikan scroll modal di mobile/tablet: gunakan behavior Bootstrap */
     .modal { --bs-modal-margin: .5rem; }
     /* Pastikan latar modal selalu putih (tidak terlihat abu-abu di tepi) */
@@ -230,7 +237,7 @@
 
     <div class="card-rounded p-4 mb-4">
       <form class="row g-3 align-items-end" method="get" action="">
-        <div class="col-md-3">
+        <div class="col-12 col-md-4 col-lg-4">
           <label for="preset-select" class="form-label small text-secondary">Rentang Waktu</label>
           <select class="form-select" id="preset-select" name="preset">
             <option value="today" <%= selectedPreset==='today'?'selected':'' %>>Hari ini</option>
@@ -242,17 +249,19 @@
             <option value="custom" <%= selectedPreset==='custom'?'selected':'' %>>Custom range</option>
           </select>
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-md-4 col-lg-4">
           <label for="start-date" class="form-label small text-secondary">Mulai</label>
           <input type="date" class="form-control" id="start-date" name="start" value="<%= startValue %>">
         </div>
-        <div class="col-md-3">
+        <div class="col-12 col-md-4 col-lg-4">
           <label for="end-date" class="form-label small text-secondary">Sampai</label>
           <input type="date" class="form-control" id="end-date" name="end" value="<%= endValue %>">
         </div>
-        <div class="col-md-3 d-flex gap-2">
-          <button type="submit" class="btn btn-primary flex-grow-1">Terapkan</button>
+        <div class="col-12 d-flex gap-2 justify-content-start flex-wrap filter-actions w-100 mt-2">
+          <button type="submit" class="btn btn-primary">Terapkan</button>
           <a href="/dashboard/rekap-pemesanan" class="btn btn-outline-secondary">Reset</a>
+          <% const exportQs = new URLSearchParams({ preset: selectedPreset || '', start: startValue || '', end: endValue || '' }).toString(); %>
+          <a class="btn btn-success" href="/dashboard/rekap-pemesanan/export.pdf?<%= exportQs %>" download="rekap-pemesanan.pdf">Export PDF</a>
         </div>
       </form>
     </div>
@@ -275,7 +284,7 @@
         <div class="col">
           <div class="stat-card">
             <div class="text-secondary small">Rata-rata Order</div>
-            <h3 class="fw-semibold">Rp <%= new Intl.NumberFormat('id-ID').format(summary?.averageOrder ?? 0) %></h3>
+            <h3 class="fw-semibold">Rp <%= new Intl.NumberFormat('id-ID').format(Math.round(summary?.averageOrder ?? 0)) %></h3>
           </div>
         </div>
         <div class="col">
@@ -311,7 +320,7 @@
                   <td><%= day.totalOrders %></td>
                   <td><%= day.itemsSold %></td>
                   <td class="text-end">Rp <%= new Intl.NumberFormat('id-ID').format(day.revenue) %></td>
-                  <td class="text-end">Rp <%= new Intl.NumberFormat('id-ID').format(day.averageOrder) %></td>
+                  <td class="text-end">Rp <%= new Intl.NumberFormat('id-ID').format(Math.round(day.averageOrder || 0)) %></td>
                 </tr>
               <% }) %>
             <% } else { %>

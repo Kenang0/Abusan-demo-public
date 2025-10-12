@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title><%= pageTitle %> - <%= rangeLabel %></title>
+    <style>
+      :root { --fg: #111; --muted: #666; --border: #ddd; --bg: #fff; --accent: #0d6efd; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Noto Sans", sans-serif; color: var(--fg); background: var(--bg); }
+      .container { padding: 12px; padding-bottom: 80px; }
+      /* beri ruang di bawah agar footer fixed tidak menimpa konten */
+      section { margin-bottom: 12px; }
+      header { border-bottom: 2px solid var(--border); padding-bottom: 10px; margin-bottom: 12px; }
+      .header-grid { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .brand { display: inline-flex; align-items: center; gap: 8px; }
+      .brand img { width: 28px; height: 28px; object-fit: cover; border-radius: 6px; }
+      .brand-name { font-weight: 700; font-size: 14px; color: #111827; }
+      .title-meta { text-align: right; }
+      h1 { font-size: 16px; margin: 0 0 2px 0; }
+      .meta { font-size: 12px; color: var(--muted); }
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+      .card { border: 1px solid var(--border); padding: 8px; border-radius: 6px; }
+      .card h3 { margin: 0 0 4px 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+      .card .val { font-size: 16px; font-weight: 700; }
+      table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+      th { background: #f7f7f7; font-weight: 700; }
+      .right { text-align: right; }
+      .section-title { margin: 14px 0 6px; font-size: 14px; }
+      footer { position: fixed; bottom: 10px; left: 12px; right: 12px; color: var(--muted); font-size: 10px; }
+      .muted { color: var(--muted); }
+      /* Simple inline SVG chart styling */
+      .chart-wrap { border: 2px solid var(--border); border-radius: 8px; padding: 10px; margin: 8px 0 12px; background: #fff; }
+      .chart-legend { display: inline-flex; gap: 16px; align-items: center; font-size: 12px; color: #374151; margin: 2px 4px 8px; }
+      .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+      .legend-sw { width: 18px; height: 6px; border-radius: 3px; display: inline-block; box-shadow: 0 0 0 1px rgba(0,0,0,.04) inset; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div class="header-grid">
+          <div class="brand">
+            <img src="<%= logoSrc || '' %>" alt="Logo" onerror="this.style.display='none'" />
+            <div class="brand-name">Abusan Karawaci</div>
+          </div>
+          <div class="title-meta">
+            <h1>Rekap Pemesanan</h1>
+            <div class="meta">
+              Periode: <strong><%= rangeLabel %></strong> &nbsp; | &nbsp;
+              Data: <strong><%= (periodTitle || period || '').toString() %></strong> &nbsp; | &nbsp;
+              Dicetak: <%= new Date(printedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) %>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <section>
+        <!-- Grafik ringkasan harian (pendapatan & jumlah order) -->
+        <div class="chart-wrap">
+          <% const ds = Array.isArray(dailySummary) ? dailySummary : []; %>
+          <% const revs = ds.map(d => Number(d.revenue || 0)); %>
+          <% const ords = ds.map(d => Number(d.totalOrders || 0)); %>
+          <% const maxRev = Math.max(1, ...revs); %>
+          <% const maxOrd = Math.max(1, ...ords); %>
+          <% const W = 860, H = 280; %>
+          <% const padL = 56, padR = 56, padT = 20, padB = 34; %>
+          <% const innerW = W - padL - padR; %>
+          <% const innerH = H - padT - padB; %>
+          <% const n = Math.max(revs.length, 1); %>
+          <% const xPos = (i) => padL + (innerW / n) * (i + 0.5); %>
+          <% const yRev = (v) => padT + innerH - (v / maxRev) * innerH; %>
+          <% const yOrd = (v) => padT + innerH - (v / maxOrd) * innerH; %>
+          <% const gridLines = 6; %>
+          <% const band = n ? innerW / Math.max(n,1) : innerW; %>
+          <% const barW = Math.max(6, Math.min(24, band * 0.5)); %>
+          <% const labels = ds.map(d => {
+               const dt = new Date(d.day);
+               const dd = String(dt.getDate()).padStart(2,'0');
+               return dd;
+             }); %>
+          <% const shortRp = (v) => {
+               const nval = Math.round(Number(v) || 0);
+               if (nval >= 1000000) {
+                 const jt = Math.round((nval/100000))/10; // 1 desimal jt
+                 return `${String(jt).replace('.', ',')}jt`;
+               }
+               if (nval >= 1000) {
+                 return `${Math.round(nval/1000)}rb`;
+               }
+               return `${nval}`;
+             }; %>
+
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-sw" style="background:#60a5fa"></span> Total Penjualan (Rp)</span>
+            <span class="legend-item"><span class="legend-sw" style="background:#fb7185"></span> Jumlah Order</span>
+          </div>
+
+          <svg width="100%" viewBox="0 0 <%= W %> <%= H %>" preserveAspectRatio="xMidYMid meet">
+            <!-- outer frame -->
+            <rect x="1" y="1" width="<%= W-2 %>" height="<%= H-2 %>" fill="#fff" stroke="#e5e7eb" rx="8"/>
+            <!-- plotting area -->
+            <rect x="<%= padL %>" y="<%= padT %>" width="<%= innerW %>" height="<%= innerH %>" fill="#fff" stroke="#e5e7eb" rx="8"/>
+            <defs>
+              <clipPath id="plotClip">
+                <rect x="<%= padL %>" y="<%= padT %>" width="<%= innerW %>" height="<%= innerH %>" rx="8"/>
+              </clipPath>
+            </defs>
+            <% for (let i = 0; i <= gridLines; i++) { const y = padT + (innerH / gridLines) * i; %>
+              <line x1="<%= padL %>" y1="<%= y %>" x2="<%= W - padR %>" y2="<%= y %>" stroke="#eef2f7" stroke-width="1"/>
+            <% } %>
+            <line x1="<%= padL %>" y1="<%= padT %>" x2="<%= padL %>" y2="<%= padT + innerH %>" stroke="#cbd5e1" stroke-width="1"/>
+            <line x1="<%= W - padR %>" y1="<%= padT %>" x2="<%= W - padR %>" y2="<%= padT + innerH %>" stroke="#cbd5e1" stroke-width="1"/>
+            <!-- Bars: revenue -->
+            <g clip-path="url(#plotClip)">
+              <% for (let i=0;i<revs.length;i++){ const x = xPos(i) - barW/2; const y = yRev(revs[i]); const h = padT + innerH - y; %>
+                <rect x="<%= Math.max(padL, x) %>" y="<%= y %>" width="<%= Math.min(barW, (padL+innerW) - Math.max(padL, x)) %>" height="<%= Math.max(0,h) %>" fill="#60a5fa" opacity="0.35" rx="4"/>
+              <% } %>
+            </g>
+            <!-- Line: orders -->
+            <% if (ords.length) { let d2 = `M ${xPos(0)} ${yOrd(ords[0])}`; for (let i=1;i<ords.length;i++){ d2 += ` L ${xPos(i)} ${yOrd(ords[i])}`; } %>
+              <g clip-path="url(#plotClip)">
+                <path d="<%= d2 %>" fill="none" stroke="#fb7185" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <% for (let i=0;i<ords.length;i++){ %>
+                  <circle cx="<%= xPos(i) %>" cy="<%= yOrd(ords[i]) %>" r="3" fill="#fb7185"/>
+                <% } %>
+              </g>
+            <% } %>
+            <!-- X labels (day of month) -->
+            <% for (let i=0;i<labels.length;i++){ const xl = xPos(i); const y = padT + innerH + 16; %>
+              <text x="<%= xl %>" y="<%= y %>" font-size="11" text-anchor="middle" fill="#6b7280"><%= labels[i] %></text>
+            <% } %>
+            <!-- Y tick labels (Rp) on left -->
+            <% for (let i=0;i<=gridLines;i++){ const val = (maxRev/gridLines) * (gridLines-i); const y = padT + (innerH/gridLines)*i + 4; const xl = padL - 10; const label = new Intl.NumberFormat('id-ID').format(Math.round(val)); %>
+              <text x="<%= xl %>" y="<%= y %>" font-size="10" text-anchor="end" fill="#94a3b8"><%= label %></text>
+            <% } %>
+            <!-- Y tick labels (Jumlah Order) on right -->
+            <% for (let i=0;i<=gridLines;i++){ const val = (maxOrd/gridLines) * (gridLines-i); const y = padT + (innerH/gridLines)*i + 4; const xr = W - padR + 10; const label = String(Math.round(val)); %>
+              <text x="<%= xr %>" y="<%= y %>" font-size="10" text-anchor="start" fill="#94a3b8"><%= label %></text>
+            <% } %>
+            <!-- Axis titles -->
+            <text x="14" y="<%= padT + innerH/2 %>" font-size="11" fill="#6b7280" text-anchor="middle" transform="rotate(-90, 14, <%= padT + innerH/2 %>)">Rp</text>
+            <text x="<%= W - 14 %>" y="<%= padT + innerH/2 %>" font-size="11" fill="#6b7280" text-anchor="middle" transform="rotate(90, <%= W - 14 %>, <%= padT + innerH/2 %>)">Jumlah Order</text>
+          </svg>
+          <% if (!ds.length) { %>
+            <div class="muted" style="font-size:12px; margin-top:4px;">Belum ada data harian untuk digrafikkan.</div>
+          <% } %>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <h3>Total Pendapatan</h3>
+            <div class="val"><%= formatCurrency(summary.revenue) %></div>
+          </div>
+          <div class="card">
+            <h3>Jumlah Pesanan</h3>
+            <div class="val"><%= summary.totalOrders %></div>
+          </div>
+          <div class="card">
+            <h3>Rata-rata Order</h3>
+            <div class="val"><%= formatCurrency(Math.round(summary.averageOrder || 0)) %></div>
+          </div>
+          <div class="card">
+            <h3>Item Terjual</h3>
+            <div class="val"><%= summary.itemsSold %></div>
+          </div>
+        </div>
+
+        <div class="grid" style="grid-template-columns: repeat(2, 1fr);">
+          <div class="card">
+            <h3>Pembayaran Tunai</h3>
+            <div class="val"><%= formatCurrency(methodTotals.tunai) %></div>
+            <div class="muted" style="font-size:11px">Transaksi: <strong><%= (methodCounts?.tunai ?? 0) %></strong></div>
+          </div>
+          <div class="card">
+            <h3>Pembayaran QRIS</h3>
+            <div class="val"><%= formatCurrency(methodTotals.qris) %></div>
+            <div class="muted" style="font-size:11px">Transaksi: <strong><%= (methodCounts?.qris ?? 0) %></strong></div>
+          </div>
+        </div>
+      </section>
+
+      <% if (Array.isArray(dailySummary) && dailySummary.length) { %>
+      <section>
+        <h2 class="section-title">Ringkasan Harian</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Tanggal</th>
+              <th class="right">Pesanan</th>
+              <th class="right">Pendapatan</th>
+              <th class="right">Rata-rata Order</th>
+              <th class="right">Item Terjual</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% dailySummary.forEach((d) => { %>
+            <tr>
+              <td><%= formatDateLabel(new Date(d.day)) %></td>
+              <td class="right"><%= d.totalOrders %></td>
+              <td class="right"><%= formatCurrency(d.revenue) %></td>
+              <td class="right"><%= formatCurrency(Math.round(d.averageOrder || 0)) %></td>
+              <td class="right"><%= d.itemsSold %></td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </section>
+      <% } %>
+
+      <% if (true) { %>
+      <section>
+        <h2 class="section-title">Daftar Pesanan</h2>
+        <% if (!orders.length) { %>
+          <div class="muted">Tidak ada pesanan pada periode ini.</div>
+        <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 28px">No</th>
+              <th style="width: 120px">Tanggal</th>
+              <th style="width: 80px">Kode</th>
+              <th>Ringkasan Item</th>
+              <th style="width: 80px">Metode</th>
+              <th class="right" style="width: 100px">Total</th>
+              <th>Catatan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% orders.forEach((o, idx) => { %>
+            <tr>
+              <td><%= idx + 1 %></td>
+              <td><%= o.createdAtLabel %></td>
+              <td><%= o.code %></td>
+              <td><%= o.itemSummary || '-' %></td>
+              <td><%= o.paymentMethod || '-' %></td>
+              <td class="right"><%= formatCurrency(o.total) %></td>
+              <td><%= o.note || '-' %></td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+        <% } %>
+      </section>
+      <% } %>
+
+      <footer>
+        Rekap Pemesanan • <%= rangeLabel %> • Dicetak <%= new Date(printedAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) %>
+      </footer>
+    </div>
+  </body>
+  </html>
