@@ -124,3 +124,72 @@ export const getRekapOrders = async (req, res) => {
   const { rows } = await pool.query(q, params);
   res.json(rows);
 };
+
+// render halaman struk untuk satu order
+export const getOrderReceipt = async (req, res) => {
+  const id = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).send("Invalid order id");
+  }
+
+  try {
+    const { rows } = await pool.query(
+      `SELECT 
+         o.id,
+         o.total,
+         o.metode_pembayaran,
+         o.note,
+         o.created_at,
+         to_char(timezone('Asia/Jakarta', o.created_at), 'YYYY-MM-DD HH24:MI') AS created_wib,
+         COALESCE(
+           json_agg(
+             json_build_object(
+               'product_name', oi.product_name,
+               'product_price', oi.product_price,
+               'quantity', oi.quantity,
+               'subtotal', oi.subtotal
+             )
+           ) FILTER (WHERE oi.id IS NOT NULL),
+           '[]'::json
+         ) AS items
+       FROM orders o
+       LEFT JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.id = $1
+       GROUP BY o.id`,
+      [id]
+    );
+
+    if (!rows.length) return res.status(404).send("Order tidak ditemukan");
+    const row = rows[0];
+    const order = {
+      id: row.id,
+      code: `ORD-${String(row.id).padStart(5, '0')}`,
+      total: Number(row.total || 0),
+      paymentMethod: row.metode_pembayaran || '-',
+      note: row.note || '',
+      createdAtLabel: row.created_wib,
+      items: Array.isArray(row.items) ? row.items : []
+    };
+
+    const shop = {
+      name: process.env.SHOP_NAME || 'Abusan Karawaci',
+      address: process.env.SHOP_ADDRESS || '',
+      phone: process.env.SHOP_PHONE || ''
+    };
+
+    const paper = (req.query.paper === '80') ? '80' : '58';
+    const auto = req.query.auto === '1';
+    const tailFeedMm = (() => {
+      const q = Number(req.query.tail);
+      if (Number.isFinite(q) && q >= 0 && q <= 50) return Math.round(q);
+      const envVal = Number(process.env.RECEIPT_TAIL_MM);
+      if (Number.isFinite(envVal) && envVal >= 0 && envVal <= 50) return Math.round(envVal);
+      return 12; // default 12mm
+    })();
+
+    res.render('receipt', { order, shop, paper, auto, tailFeedMm });
+  } catch (e) {
+    console.error(e);
+    res.status(500).send('Gagal memuat struk');
+  }
+};

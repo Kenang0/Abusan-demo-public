@@ -6,6 +6,26 @@ const readCart = () => { try { return JSON.parse(localStorage.getItem(CART_KEY) 
 const writeCart = (items) => localStorage.setItem(CART_KEY, JSON.stringify(items));
 const formatIDR = (n) => new Intl.NumberFormat("id-ID").format(Number(n || 0));
 
+// notify helper using SweetAlert2 if present (with button, no auto-close)
+function notify(message, type = 'info') {
+  try {
+    if (window.Swal && typeof Swal.fire === 'function') {
+      const icon = (type === 'success' || type === 'error' || type === 'warning' || type === 'info') ? type : 'info';
+      Swal.fire({
+        icon,
+        title: message,
+        confirmButtonText: 'OK',
+        allowOutsideClick: true,
+        allowEscapeKey: true,
+        heightAuto: false
+      });
+      return;
+    }
+  } catch(_) {}
+  // fallback
+  alert(message);
+}
+
 let paymentMethodSelect = null;
 let cashSection = null;
 let cashInput = null;
@@ -303,7 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
 async function submitOrder() {
   const items = readCart();
   if (!items.length) {
-    alert("Keranjang masih kosong.");
+    notify("Keranjang masih kosong.", 'info');
     return;
   }
   const metode = (readMeta().payment_method || paymentMethodSelect?.value || "Tunai");
@@ -315,7 +335,7 @@ async function submitOrder() {
     if (!digits) {
       if (!confirm("Belum memasukkan nominal uang diterima. Lanjutkan?")) return;
     } else if (Number.isNaN(cashValue)) {
-      alert("Nominal uang diterima tidak valid.");
+      notify("Nominal uang diterima tidak valid.", 'error');
       return;
     } else if (cashValue < total) {
       const shortage = total - cashValue;
@@ -342,6 +362,8 @@ async function submitOrder() {
       body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error(await res.text());
+    const data = await res.json().catch(() => null);
+    const orderId = data && data.order_id ? data.order_id : null;
 
     writeCart([]);
     updateCartBar();
@@ -361,10 +383,33 @@ async function submitOrder() {
     const inst = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
     inst.hide();
 
-    alert("Transaksi tersimpan.");
+    // Opsi cetak dari modal jika dicentang
+    const printCheckbox = document.getElementById('printReceiptChk');
+    const shouldPrint = !!(printCheckbox && printCheckbox.checked);
+    if (shouldPrint && orderId) {
+      try {
+        var frame = document.createElement('iframe');
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '1px';
+        frame.style.height = '1px';
+        frame.style.opacity = '0';
+        frame.setAttribute('aria-hidden','true');
+        var ts = Date.now();
+        frame.src = '/receipt/' + orderId + '?paper=58&auto=1&embed=1&_=' + ts;
+        frame.onload = function(){ setTimeout(function(){ if (frame && frame.parentNode) frame.parentNode.removeChild(frame); }, 10000); };
+        document.body.appendChild(frame);
+      } catch (e) {
+        var ts2 = Date.now();
+        window.open('/receipt/' + orderId + '?paper=58&auto=1&_=' + ts2, '_blank');
+      }
+    }
+
+    notify("Transaksi tersimpan.", 'success');
   } catch (err) {
     console.error("Gagal simpan order:", err);
-    alert("Gagal menyimpan transaksi. Coba lagi.");
+    notify("Gagal menyimpan transaksi. Coba lagi.", 'error');
   }
 }
 

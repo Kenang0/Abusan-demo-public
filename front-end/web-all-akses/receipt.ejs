@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Struk <%= order.code %></title>
+  <style>
+    :root{
+      --paper-w: <%= paper === '80' ? '80mm' : '58mm' %>;
+      --tail-mm: <%= (typeof tailFeedMm === 'number' ? tailFeedMm : 12) %>mm;
+    }
+    html, body{ margin:0; padding:0; }
+    body{ width: var(--paper-w); font: 12px/1.35 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#000; }
+    .wrap{ padding: 8px 8px 4px; }
+    .logo{ display:block; margin: 0 auto 2px; max-width: 60%; height:auto; }
+    .header-tight{ line-height: 1; }
+    .center{ text-align: center; }
+    .right{ text-align: right; }
+    .bold{ font-weight: 700; }
+    .sep{ margin: 6px 0; border-top: 1px dashed #000; }
+    .row{ display:flex; justify-content:space-between; gap:6px; }
+    .small{ font-size: 11px; color:#000; }
+    .muted{ color:#444; }
+    .tot{ font-size: 13px; font-weight:700; }
+    .items{ margin: 6px 0; }
+    .item{ display:flex; justify-content:space-between; gap:6px; margin: 2px 0; }
+    .name{ flex: 1 1 auto; }
+    .qtyprice{ white-space:nowrap; }
+    .footer{ margin-top:8px; text-align:center; }
+    .cut-gap{ height: var(--tail-mm); }
+
+    @media print {
+      @page { size: var(--paper-w) auto; margin: 0; }
+      body { width: var(--paper-w); margin:0; }
+      .no-print { display: none !important; }
+    }
+    .toolbar{ position: sticky; top:0; background:#fff; border-bottom:1px solid #eee; padding:6px; display:flex; gap:6px; }
+  </style>
+</head>
+<body>
+  <div class="toolbar no-print">
+    <button onclick="window.print()">Cetak</button>
+    <a href="/" style="text-decoration:none"><button>Kembali</button></a>
+  </div>
+  <div class="wrap">
+    <div class="center header-tight">
+      <img src="/img/logo_no_bg.png" alt="Logo" class="logo" />
+      <div class="bold"><%= shop.name %></div>
+      <% if (shop.address) { %><div class="small"><%= shop.address %></div><% } %>
+      <% if (shop.phone) { %><div class="small">Telp: <%= shop.phone %></div><% } %>
+    </div>
+    <div class="sep"></div>
+    <div class="row small">
+      <div>Kode: <span class="bold"><%= order.code %></span></div>
+      <div><%= order.createdAtLabel %></div>
+    </div>
+    <div class="row small">
+      <div>Metode: <%= order.paymentMethod %></div>
+      <% if (order.note) { %><div>Cat: <%= order.note %></div><% } %>
+    </div>
+    <div class="sep"></div>
+    <div class="items">
+      <% (order.items || []).forEach(it => { %>
+        <div class="item">
+          <div class="name"><%= it.product_name %></div>
+          <div class="qtyprice"><%= 'x ' + it.quantity %>  Rp <%= new Intl.NumberFormat('id-ID').format(it.product_price) %></div>
+        </div>
+        <div class="item muted">
+          <div class="name">&nbsp;</div>
+          <div class="qtyprice">Subtotal: Rp <%= new Intl.NumberFormat('id-ID').format(it.subtotal) %></div>
+        </div>
+      <% }) %>
+    </div>
+    <div class="sep"></div>
+    <div class="row tot">
+      <div>Total</div>
+      <div>Rp <%= new Intl.NumberFormat('id-ID').format(order.total) %></div>
+    </div>
+    <div class="footer small">
+      <div>Terima kasih</div>
+      <div></div>
+    </div>
+    <div class="cut-gap"></div>
+  </div>
+
+  <script>
+    (function(){
+      var auto = <%= JSON.stringify(!!auto) %>;
+      if (auto) {
+        setTimeout(function(){ window.print(); }, 200);
+      }
+    })();
+  </script>
+</body>
+</html>

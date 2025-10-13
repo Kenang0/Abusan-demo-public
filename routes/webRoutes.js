@@ -1,6 +1,6 @@
 import express from "express";
 import { getProductsPage } from "../controller/products.js";
-import { createOrder,getRekapOrders } from "../controller/orders.js";
+import { createOrder, getRekapOrders, getOrderReceipt } from "../controller/orders.js";
 import { getAnalytics } from "../controller/analytics.js";
 
 const router = express.Router();
@@ -23,6 +23,9 @@ router.get("/analytics", (req, res) => {
 
 // data analytics (JSON buat fetch)
 router.get("/api/orders/analytics", getAnalytics);
+
+// halaman struk (print-friendly) untuk RawBT / print service
+router.get("/receipt/:id", getOrderReceipt);
 
 
 
