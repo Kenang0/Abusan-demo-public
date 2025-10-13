@@ -205,6 +205,40 @@ export async function getOrderRecap({ startDate, endDate }) {
   return { orders, dailySummaries };
 }
 
+// Ringkasan per jam (WIB) untuk rentang satu hari.
+// Menghasilkan 24 bucket (00-23) termasuk yang nol agar tabel konsisten.
+export async function getHourlySummaryRange({ startDate, endDate }) {
+  const start = normaliseDateInput(startDate);
+  const end = normaliseDateInput(endDate);
+  if (!start || !end) throw new Error('Start/end wajib diisi untuk hourly summary');
+
+  const { rows } = await pool.query(
+    `WITH base AS (
+       SELECT
+         EXTRACT(HOUR FROM timezone('Asia/Jakarta', o.created_at))::int AS hour,
+         COUNT(*) AS total_orders,
+         COALESCE(SUM(o.total), 0) AS revenue
+       FROM orders o
+       WHERE o.created_at >= $1::timestamptz
+         AND o.created_at <  $2::timestamptz + INTERVAL '1 day'
+       GROUP BY 1
+     )
+     SELECT h AS hour,
+            COALESCE(b.total_orders, 0) AS total_orders,
+            COALESCE(b.revenue, 0) AS revenue
+     FROM generate_series(0,23) h
+     LEFT JOIN base b ON b.hour = h
+     ORDER BY h ASC`,
+    [start, end]
+  );
+
+  return rows.map(r => ({
+    hour: Number(r.hour || 0),
+    totalOrders: Number(r.total_orders || 0),
+    revenue: Number(r.revenue || 0)
+  }));
+}
+
 export async function updateOrderWithItems({ id, metodePembayaran, note, createdAt, items, actor }) {
   const parsedId = Number.parseInt(id, 10);
   if (!Number.isInteger(parsedId) || parsedId <= 0) {

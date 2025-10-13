@@ -4,7 +4,7 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { fetchProductLogs } from '../services/productLogs.js';
 import { fetchOrderLogs } from '../services/orderLogs.js';
-import { getOrderRecap, updateOrderWithItems, deleteOrder } from '../services/orderReports.js';
+import { getOrderRecap, getHourlySummaryRange, updateOrderWithItems, deleteOrder } from '../services/orderReports.js';
 
 const DEFAULT_RECAP_PATH = '/dashboard/rekap-pemesanan';
 
@@ -650,6 +650,17 @@ export const exportOrderRecapPdf = async (req, res) => {
       logoSrc = null;
     }
 
+    // Hitung ringkasan per jam bila 1 hari
+    // (Tidak menghitung ringkasan per jam; kembali ke perilaku sebelumnya)
+
+    // Siapkan ringkasan per jam hanya untuk periode harian
+    let hourlySummary = [];
+    try {
+      if (exportMode === 'harian') {
+        hourlySummary = await getHourlySummaryRange({ startDate: range.startDate, endDate: range.endDate });
+      }
+    } catch (_) { hourlySummary = []; }
+
     const viewData = {
       pageTitle: 'Rekap Pemesanan',
       rangeLabel: formatDateRangeLabel(range.startDate, range.endDate),
@@ -671,6 +682,7 @@ export const exportOrderRecapPdf = async (req, res) => {
         note: o.note || ''
       })),
       dailySummary: dailySummaries, // gunakan bentuk asli (memiliki field day)
+      hourlySummary,
       summary: { totalOrders, revenue, averageOrder, itemsSold },
       methodTotals,
       methodCounts

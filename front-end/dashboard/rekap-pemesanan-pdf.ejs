@@ -59,7 +59,8 @@
       <section>
         <!-- Grafik ringkasan harian (pendapatan & jumlah order) -->
         <div class="chart-wrap">
-          <% const ds = Array.isArray(dailySummary) ? dailySummary : []; %>
+          <% const isHourly = (String(period||'') === 'harian') && Array.isArray(hourlySummary) && hourlySummary.length; %>
+          <% const ds = isHourly ? hourlySummary : (Array.isArray(dailySummary) ? dailySummary : []); %>
           <% const revs = ds.map(d => Number(d.revenue || 0)); %>
           <% const ords = ds.map(d => Number(d.totalOrders || 0)); %>
           <% const maxRev = Math.max(1, ...revs); %>
@@ -76,6 +77,9 @@
           <% const band = n ? innerW / Math.max(n,1) : innerW; %>
           <% const barW = Math.max(6, Math.min(24, band * 0.5)); %>
           <% const labels = ds.map(d => {
+               if (isHourly && (d.hour !== undefined && d.hour !== null)) {
+                 return String(d.hour).padStart(2,'0');
+               }
                const dt = new Date(d.day);
                const dd = String(dt.getDate()).padStart(2,'0');
                return dd;
