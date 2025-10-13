@@ -754,7 +754,11 @@ function bindRowActions(){
       const idField = f?.querySelector('input[name="id"]');
       if (idField) idField.value = btn.dataset.id || '';
       f.name.value  = btn.dataset.name || '';
-      f.price.value = fmtDigits(btn.dataset.price || 0);
+      // Normalisasi harga dari dataset: bisa berupa "12000" atau "12000.00" (numeric(,2))
+      // Gunakan Number() lalu bulatkan agar tidak terjadi penggandaan nol saat diformat.
+      const rawPrice = btn.dataset.price || 0;
+      const normPrice = Math.round(Number(rawPrice || 0));
+      f.price.value = fmtDigits(normPrice);
 
       const sel  = f.querySelector('select[name="kategori"]');
       const baru = f.querySelector('input[name="kategori_baru"]');

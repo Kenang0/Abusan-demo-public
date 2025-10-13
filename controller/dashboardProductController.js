@@ -5,9 +5,16 @@ import { recordProductLog } from '../services/productLogs.js';
 
 const IMAGE_DIR = path.join(process.cwd(), 'public', 'img');
 
+const parsePrice = (value) => {
+  if (value === null || value === undefined) return NaN;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  const cleaned = String(value).replace(/[^0-9]/g, '');
+  return cleaned ? Number(cleaned) : NaN;
+};
+
 const normalisePayload = (body = {}) => {
   const name = (body.name || '').trim();
-  const price = Number(body.price);
+  const price = parsePrice(body.price);
   const kategoriRaw = body.kategori ?? '';
   const kategori = kategoriRaw === '' ? null : String(kategoriRaw).trim() || null;
   return { name, price, kategori };
