@@ -294,8 +294,9 @@ const appendQueryParam = (url, key, value) => {
 export const index = async (req, res) => {
   try {
     const [{ rows: products }, { rows: cats }] = await Promise.all([
-      pool.query(`SELECT id, name, price, photo, kategori, is_active
-                  FROM products ORDER BY id DESC`),
+      pool.query(`SELECT id, name, price, photo, kategori, is_active, COALESCE(urutan_produk, 0) AS urutan_produk
+                  FROM products
+                  ORDER BY urutan_produk ASC, id ASC`),
       pool.query(`SELECT DISTINCT kategori AS name
                   FROM products WHERE kategori IS NOT NULL AND kategori <> ''
                   ORDER BY kategori`)
