@@ -37,9 +37,9 @@ const safeRecordLog = async (...args) => {
 export const listProducts = async (_req, res) => {
   try {
     const { rows } = await pool.query(`
-      SELECT id, name, price, kategori, photo, is_active
+      SELECT id, name, price, kategori, photo, is_active, COALESCE(urutan_produk, 0) AS urutan_produk
       FROM products
-      ORDER BY id DESC
+      ORDER BY urutan_produk ASC, id ASC
     `);
     res.json(rows);
   } catch (err) {
@@ -57,8 +57,8 @@ export const createProduct = async (req, res) => {
     const photo = req.file ? req.file.filename : null;
 
     const { rows } = await pool.query(
-      `INSERT INTO products (name, price, kategori, photo, is_active)
-       VALUES ($1,$2,$3,$4,true) RETURNING id`,
+      `INSERT INTO products (name, price, kategori, photo, is_active, urutan_produk)
+       VALUES ($1,$2,$3,$4,true,(SELECT COALESCE(MAX(urutan_produk),0)+1 FROM products)) RETURNING id`,
       [name, price, kategori, photo]
     );
 
@@ -69,6 +69,60 @@ export const createProduct = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).send(err.message || 'Gagal menambah produk.');
+  }
+};
+
+// Reorder products in bulk using a single transaction
+export const reorderProducts = async (req, res) => {
+  const payload = req.body?.order;
+  if (!Array.isArray(payload) || payload.length === 0) {
+    return res.status(400).send('Payload order kosong.');
+  }
+
+  // sanitize and build values list
+  const pairs = [];
+  for (const item of payload) {
+    const id = Number.parseInt(item?.id, 10);
+    const urutan = Number.parseInt(item?.urutan, 10);
+    if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(urutan) || urutan <= 0) {
+      return res.status(400).send('Data order tidak valid.');
+    }
+    pairs.push([id, urutan]);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Lock table briefly to avoid race. Alternatively, use per-row updates.
+    await client.query('LOCK TABLE products IN ROW SHARE MODE');
+
+    // Build VALUES list like ($1,$2), ($3,$4), ...
+    const values = [];
+    const params = [];
+    for (let i = 0; i < pairs.length; i++) {
+      const base = i * 2;
+      values.push(`($${base + 1}, $${base + 2})`);
+      params.push(pairs[i][0], pairs[i][1]);
+    }
+
+    const sql = `
+      UPDATE products p
+      SET urutan_produk = v.urutan
+      FROM (VALUES ${values.join(',')}) AS v(id, urutan)
+      WHERE p.id = v.id
+    `;
+
+    // Pastikan tipe parameter cocok (integer) untuk menghindari error operator integer = text
+    const castedSql = sql.replace(/\(\$(\d+)\, \$(\d+)\)/g, '($$$1::int, $$$2::int)');
+    await client.query(castedSql, params);
+    await client.query('COMMIT');
+    return res.json({ ok: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Gagal reorder produk:', err);
+    return res.status(500).send('Gagal menyimpan urutan produk.');
+  } finally {
+    client.release();
   }
 };
 

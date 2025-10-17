@@ -6,7 +6,7 @@ export const getProductsPage = async (req, res) => {
       `SELECT id, name, price, photo, kategori AS category
        FROM products
        WHERE is_active = true
-       ORDER BY id ASC`
+       ORDER BY urutan_produk ASC, id ASC`
     );
 
     // tambahkan prefix path foto

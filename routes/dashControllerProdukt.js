@@ -8,7 +8,8 @@ import {
   createProduct,
   updateProduct,
   toggleProductStatus,
-  deleteProduct
+  deleteProduct,
+  reorderProducts,
 } from '../controller/dashboardProductController.js';
 
 const router = Router();
@@ -37,5 +38,6 @@ router.post('/api/produk', upload.single('photo'), createProduct);
 router.post('/api/produk/:id', upload.single('photo'), updateProduct);
 router.patch('/api/produk/:id/toggle', toggleProductStatus);
 router.delete('/api/produk/:id', deleteProduct);
+router.patch('/api/produk/reorder', reorderProducts);
 
 export default router;

@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" href="/img/logo.jpg">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <style>
     body {
       background: #f8fafc;
@@ -108,6 +109,27 @@
 
     .table-pagination .btn {
       padding: .25rem .75rem;
+    }
+
+    /* Reorder mode */
+    .drag-handle { cursor: grab; user-select:none; font-size: 18px; line-height:1; color:#94a3b8; }
+    .drag-area   { cursor: grab; }
+    .dragging .drag-handle, .dragging .drag-area { cursor: grabbing; }
+    .row-dragging { background: #f8fafc; }
+    /* Floating save/cancel bar when reorder mode is active */
+    .reorder-fab {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: max(12px, env(safe-area-inset-bottom));
+      background: rgba(255,255,255,0.97);
+      border: 1px solid rgba(148,163,184,.35);
+      box-shadow: 0 8px 24px rgba(15,23,42,.12);
+      border-radius: 999px;
+      padding: 8px 10px;
+      display: flex;
+      gap: 8px;
+      z-index: 1030;
     }
 
     /* --- thumbnail & aksi rapi --- */
@@ -260,7 +282,8 @@
           <div>
             <label class="label-sm d-block mb-1" for="produkSort">Urutkan</label>
             <select class="form-select form-select-sm" id="produkSort">
-              <option value="newest" selected>Terbaru</option>
+              <option value="manual" selected>Urutan Tampilan</option>
+              <option value="newest">Terbaru</option>
               <option value="oldest">Terlama</option>
               <option value="name_asc">Nama A-Z</option>
               <option value="name_desc">Nama Z-A</option>
@@ -279,6 +302,13 @@
               <option value="100">100</option>
               <option value="all">Semua</option>
             </select>
+          </div>
+          <div class="d-flex align-items-end gap-2">
+            <button id="btnReorderStart" class="btn btn-outline-primary btn-sm">Ubah urutan</button>
+            <div id="reorderActions" class="d-flex align-items-end gap-2 d-none">
+              <button id="btnReorderSave" class="btn btn-primary btn-sm">Simpan</button>
+              <button id="btnReorderCancel" class="btn btn-secondary btn-sm">Batal</button>
+            </div>
           </div>
         </div>
       </div>
@@ -305,7 +335,7 @@
 
                   <!-- Foto + Nama -->
                   <td>
-                    <div class="name-wrap">
+                    <div class="name-wrap drag-area">
                       <img class="prod-thumb" src="/img/<%= p.photo %>" alt="">
                       <div class="fw-semibold">
                         <%= p.name %>
@@ -326,34 +356,17 @@
                         <% } %>
                   </td>
 
-                  <!-- Aksi rapi: tombol kecil + dropdown -->
+                  <!-- Aksi: tombol terpisah (Edit, Toggle, Delete) -->
                   <td class="text-end">
-                    <div class="actions">
+                    <div class="actions d-inline-flex gap-1">
                       <button class="btn btn-sm btn-outline-secondary btn-edit" title="Edit" data-id="<%= p.id %>"
                         data-name="<%= p.name %>" data-price="<%= p.price %>" data-kategori="<%= p.kategori || '' %>">
                         Edit
                       </button>
-
-                      <div class="btn-group">
-                        <button
-                          class="btn btn-sm <%= p.is_active?'btn-warning':'btn-success' %> dropdown-toggle dropdown-toggle-slim"
-                          data-bs-toggle="dropdown" aria-expanded="false">
-                          <%= p.is_active ? 'Nonaktifkan' : 'Aktifkan' %>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                          <li>
-                            <button class="dropdown-item btn-toggle" data-id="<%= p.id %>">
-                              <%= p.is_active ? 'Nonaktifkan' : 'Aktifkan' %>
-                            </button>
-                          </li>
-                          <li>
-                            <hr class="dropdown-divider">
-                          </li>
-                          <li>
-                            <button class="dropdown-item text-danger btn-delete" data-id="<%= p.id %>" data-name="<%= p.name %>">Delete</button>
-                          </li>
-                        </ul>
-                      </div>
+                      <button class="btn btn-sm <%= p.is_active ? 'btn-warning' : 'btn-success' %> btn-toggle" data-id="<%= p.id %>">
+                        <%= p.is_active ? 'Nonaktifkan' : 'Aktifkan' %>
+                      </button>
+                      <button class="btn btn-sm btn-outline-danger btn-delete" data-id="<%= p.id %>" data-name="<%= p.name %>">Delete</button>
                     </div>
                   </td>
                 </tr>
@@ -379,6 +392,12 @@
         </div>
         <% } %>
     </main>
+
+    <!-- Floating actions for reorder mode -->
+    <div id="reorderFloating" class="reorder-fab d-none">
+      <button id="btnReorderSave2" class="btn btn-primary btn-sm">Simpan</button>
+      <button id="btnReorderCancel2" class="btn btn-secondary btn-sm">Batal</button>
+    </div>
 
     <!-- Modal: Tambah -->
     <div class="modal fade" id="modalAdd" tabindex="-1" aria-hidden="true">
@@ -554,7 +573,7 @@ const sortSelect = $('#produkSort');
 const pageSizeSelect = $('#produkPageSize');
 const produkState = {
   items: initialProducts,
-  sort: sortSelect?.value || 'newest',
+  sort: sortSelect?.value || 'manual',
   pageSize: pageSizeSelect?.value === 'all' ? 'all' : Number(pageSizeSelect?.value || 10),
   page: 1
 };
@@ -619,6 +638,12 @@ function bindPriceFormatter(form){
 function getSortedItems(){
   const data = [...produkState.items];
   switch (produkState.sort) {
+    case 'manual':
+      return data.sort((a,b)=>{
+        const au = Number(a.urutan_produk||0), bu = Number(b.urutan_produk||0);
+        if (au !== bu) return au - bu;
+        return Number(a.id||0) - Number(b.id||0);
+      });
     case 'oldest':
       return data.sort((a,b)=>Number(a.id||0)-Number(b.id||0));
     case 'name_asc':
@@ -671,9 +696,9 @@ function renderPagination(total, pageSize){
 function renderTable(){
   const tbody = $('#tbodyProduk');
   if (!tbody) return;
-  const sorted = getSortedItems();
+  const sorted = produkState.reorderMode ? [...produkState.items] : getSortedItems();
   const total = sorted.length;
-  const isAll = produkState.pageSize === 'all';
+  const isAll = produkState.reorderMode ? true : (produkState.pageSize === 'all');
   const pageSize = isAll ? (total || 1) : (Number(produkState.pageSize) || 10);
   const totalPages = isAll ? 1 : (total ? Math.max(Math.ceil(total / pageSize), 1) : 1);
   if (produkState.page > totalPages) produkState.page = totalPages;
@@ -686,10 +711,10 @@ function renderTable(){
   } else {
     tbody.innerHTML = pageItems.map((p, i)=>`
       <tr data-id="${p.id}">
-        <td>${fmtNumber(startIndex + i + 1)}</td>
+        <td>${produkState.reorderMode ? '<span class="drag-handle" title="Tarik untuk urut">≡</span>' : fmtNumber(startIndex + i + 1)}</td>
 
         <td>
-          <div class="d-flex align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3 drag-area">
             <img class="prod-thumb" src="${imgSrc(p.photo)}" alt="">
             <span class="fw-semibold" data-col="name">${escapeHtml(p.name || '')}</span>
           </div>
@@ -700,7 +725,7 @@ function renderTable(){
         <td>${p.is_active ? '<span class="badge-active">Aktif</span>' : '<span class="badge-inactive">Nonaktif</span>'}</td>
 
         <td class="text-end">
-          <div class="d-inline-flex gap-1">
+          <div class="actions d-inline-flex gap-1">
             <button
               class="btn btn-sm btn-outline-secondary btn-edit"
               title="Edit"
@@ -711,17 +736,10 @@ function renderTable(){
               data-photo="${escapeHtml(p.photo || '')}">
               Edit
             </button>
-
-            <div class="btn-group">
-              <button class="btn btn-sm ${p.is_active ? 'btn-warning' : 'btn-success'} dropdown-toggle" data-bs-toggle="dropdown">
-                ${p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-              </button>
-              <ul class="dropdown-menu dropdown-menu-end">
-                <li><button class="dropdown-item btn-toggle" data-id="${p.id}">${p.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><button class="dropdown-item text-danger btn-delete" data-id="${p.id}" data-name="${escapeHtml(p.name || '')}">Delete</button></li>
-              </ul>
-            </div>
+            <button class="btn btn-sm ${p.is_active ? 'btn-warning' : 'btn-success'} btn-toggle" data-id="${p.id}">
+              ${p.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+            </button>
+            <button class="btn btn-sm btn-outline-danger btn-delete" data-id="${p.id}" data-name="${escapeHtml(p.name || '')}">Delete</button>
           </div>
         </td>
       </tr>
@@ -729,8 +747,26 @@ function renderTable(){
   }
 
   updateSummary(total, total ? startIndex + 1 : 0, total ? startIndex + pageItems.length : 0);
-  renderPagination(total, pageSize);
-  bindRowActions();
+  if (produkState.reorderMode) {
+    // hide pagination while reordering
+    const pag = $('#produkPagination'); if (pag){ pag.innerHTML=''; pag.classList.add('d-none'); }
+    // init Sortable on tbody
+    if (window.Sortable) {
+      if (window._produkSortable) { try { window._produkSortable.destroy(); } catch(_){} }
+      window._produkSortable = Sortable.create(tbody, {
+        handle: '.drag-handle, .drag-area',
+        animation: 150,
+        ghostClass: 'row-dragging'
+      });
+    }
+    // disable row action buttons while reordering
+    $$('#tblProduk .actions, #tblProduk .btn-edit, #tblProduk .btn-toggle, #tblProduk .btn-delete').forEach(el=>{ el.style.pointerEvents='none'; el.style.opacity='0.5'; });
+  } else {
+    renderPagination(total, pageSize);
+    bindRowActions();
+    // cleanup sortable if any
+    if (window._produkSortable) { try { window._produkSortable.destroy(); } catch(_){}; window._produkSortable = null; }
+  }
 }
 
 function setPage(page){
@@ -886,6 +922,64 @@ bindKategoriCombo($('#formAdd'));
 bindKategoriCombo($('#formEdit'));
 bindPriceFormatter($('#formAdd'));
 bindPriceFormatter($('#formEdit'));
+
+/* ================== Reorder Mode (Option A) ================== */
+const btnReorderStart  = $('#btnReorderStart');
+const reorderActions   = $('#reorderActions');
+const btnReorderSave   = $('#btnReorderSave');
+const btnReorderCancel = $('#btnReorderCancel');
+const reorderFloating  = $('#reorderFloating');
+const btnReorderSave2  = $('#btnReorderSave2');
+const btnReorderCancel2= $('#btnReorderCancel2');
+
+produkState.reorderMode = false;
+
+function setReorderMode(on){
+  produkState.reorderMode = !!on;
+  if (btnReorderStart) btnReorderStart.classList.toggle('d-none', on);
+  if (reorderActions)  reorderActions.classList.toggle('d-none', !on);
+  if (reorderFloating) reorderFloating.classList.toggle('d-none', !on);
+  if (sortSelect)      sortSelect.disabled = on;
+  if (pageSizeSelect)  pageSizeSelect.disabled = on;
+  renderTable();
+}
+
+btnReorderStart?.addEventListener('click', async ()=>{
+  await refreshTable({ keepPage: true });
+  setReorderMode(true);
+});
+
+btnReorderCancel?.addEventListener('click', ()=>{
+  setReorderMode(false);
+  refreshTable({ keepPage: true });
+});
+
+btnReorderCancel2?.addEventListener('click', ()=>{
+  setReorderMode(false);
+  refreshTable({ keepPage: true });
+});
+
+btnReorderSave?.addEventListener('click', async ()=>{ await saveReorder(); });
+btnReorderSave2?.addEventListener('click', async ()=>{ await saveReorder(); });
+
+async function saveReorder(){
+  try{
+    const rows = $$('#tbodyProduk tr');
+    if (!rows.length) { setReorderMode(false); return; }
+    const order = Array.from(rows).map((tr, idx)=> ({ id: Number(tr.dataset.id), urutan: idx+1 }));
+    const res = await fetch('/api/produk/reorder', {
+      method: 'PATCH',
+      headers: { 'Content-Type':'application/json' },
+      body: JSON.stringify({ order })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    setReorderMode(false);
+    await refreshTable({ keepPage: true });
+    showToast('Urutan produk tersimpan.', 'success');
+  }catch(err){
+    showToast('Gagal menyimpan urutan: ' + (err?.message || 'error'), 'danger');
+  }
+}
     </script>
 
 
