@@ -15,6 +15,7 @@
     .logo{ display:block; margin: 0 auto 2px; max-width: 60%; height:auto; }
     .header-tight{ line-height: 1; }
     .center{ text-align: center; }
+    .left{ text-align: left; }
     .right{ text-align: right; }
     .bold{ font-weight: 700; }
     .sep{ margin: 6px 0; border-top: 1px dashed #000; }
@@ -26,6 +27,8 @@
     .item{ display:flex; justify-content:space-between; gap:6px; margin: 2px 0; }
     .name{ flex: 1 1 auto; }
     .qtyprice{ white-space:nowrap; }
+    .addr-line{ white-space: normal; word-break: break-word; }
+    .xsmall{ font-size: 10px; }
     .footer{ margin-top:8px; text-align:center; }
     .cut-gap{ height: var(--tail-mm); }
 
@@ -46,8 +49,34 @@
     <div class="center header-tight">
       <img src="/img/logo_no_bg.png" alt="Logo" class="logo" />
       <div class="bold"><%= shop.name %></div>
-      <% if (shop.address) { %><div class="small"><%= shop.address %></div><% } %>
-      <% if (shop.phone) { %><div class="small">Telp: <%= shop.phone %></div><% } %>
+      <div class="xsmall">
+        <%
+          const _addr = (shop.address || '').replace(/\s+/g, ' ').trim();
+          let _l1 = '', _l2 = '';
+          if (_addr) {
+            const _target = Math.floor(_addr.length / 2);
+            const _commas = [];
+            for (let i = 0; i < _addr.length; i++) { if (_addr[i] === ',') _commas.push(i); }
+            let _split = -1;
+            if (_commas.length) {
+              _split = _commas.reduce((best, idx) => (best === -1 || Math.abs(idx - _target) < Math.abs(best - _target) ? idx : best), -1);
+            } else {
+              const _left = _addr.lastIndexOf(' ', _target);
+              const _right = _addr.indexOf(' ', _target);
+              _split = _left !== -1 ? _left : (_right !== -1 ? _right : -1);
+            }
+            if (_split !== -1) {
+              _l1 = _addr.slice(0, _split).replace(/,\s*$/, '');
+              _l2 = _addr.slice(_split + 1).replace(/^\s*,\s*/, '');
+            } else {
+              _l1 = _addr;
+            }
+          }
+        %>
+        <% if (_l1) { %><div class="addr-line center"><%= _l1 %></div><% } %>
+        <% if (_l2) { %><div class="addr-line center"><%= _l2 %></div><% } %>
+        <% if (shop.phone) { %><div class="center xsmall">Telp: <%= shop.phone %></div><% } %>
+      </div>
     </div>
     <div class="sep"></div>
     <div class="row small">

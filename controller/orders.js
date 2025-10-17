@@ -193,3 +193,27 @@ export const getOrderReceipt = async (req, res) => {
     res.status(500).send('Gagal memuat struk');
   }
 };
+
+// render struk untuk order terbaru (by created_at desc)
+export const getLatestOrderReceipt = async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT id FROM orders ORDER BY created_at DESC LIMIT 1"
+    );
+    if (!rows.length) return res.status(404).send("Belum ada order");
+
+    const id = rows[0].id;
+    const allowed = ["paper", "auto", "tail"]; // teruskan opsi print
+    const qs = new URLSearchParams();
+    for (const k of allowed) {
+      if (Object.prototype.hasOwnProperty.call(req.query, k)) {
+        qs.set(k, String(req.query[k]));
+      }
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return res.redirect(`/receipt/${id}${suffix}`);
+  } catch (e) {
+    console.error(e);
+    return res.status(500).send("Gagal memuat order terbaru");
+  }
+};
