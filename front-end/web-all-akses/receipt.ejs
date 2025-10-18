@@ -115,9 +115,28 @@
   <script>
     (function(){
       var auto = <%= JSON.stringify(!!auto) %>;
+      var notified = false;
+      function notify(reason){
+        if (notified) return; notified = true;
+        try {
+          parent.postMessage({ type: 'receipt-print-done', orderId: <%= JSON.stringify(order.id) %>, reason: String(reason||'') }, '*');
+        } catch (e) { /* noop */ }
+        // Jika tab ini dibuka via window.open, boleh ditutup otomatis
+        try { if (window.opener) window.close(); } catch(e){}
+      }
+
       if (auto) {
         setTimeout(function(){ window.print(); }, 200);
       }
+
+      // Dialog print ditutup (sukses/batal) -> beri sinyal ke parent
+      window.addEventListener('afterprint', function(){ notify('afterprint'); });
+      // Beberapa perangkat pindah fokus ke app print -> saat kembali fokus, anggap selesai
+      var started = false;
+      window.addEventListener('focus', function(){ if (started) notify('focus'); });
+      setTimeout(function(){ started = true; }, 500);
+      // Fallback hard timeout (2 menit) jika event tidak datang
+      setTimeout(function(){ notify('timeout'); }, 120000);
     })();
   </script>
 </body>
