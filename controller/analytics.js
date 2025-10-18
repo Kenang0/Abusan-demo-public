@@ -91,3 +91,49 @@ export const getAnalytics = async (req, res) => {
   }
 };
 
+// Ringkasan per metode pembayaran (Tunai vs QRIS) mengikuti filter periode yang sama
+export const getPaymentBreakdown = async (req, res) => {
+  const { range, start, end } = req.query;
+
+  let whereSQL = "";
+  let params = [];
+  const today = `CURRENT_DATE`;
+
+  if (range === "day" || !range) {
+    whereSQL = `o.created_at::date = ${today}`;
+  } else if (range === "week") {
+    whereSQL = `o.created_at >= date_trunc('week', ${today}) AND o.created_at < date_trunc('week', ${today}) + interval '7 day'`;
+  } else if (range === "month") {
+    whereSQL = `o.created_at >= date_trunc('month', ${today}) AND o.created_at < (date_trunc('month', ${today}) + interval '1 month')`;
+  } else if (range === "year") {
+    whereSQL = `o.created_at >= date_trunc('year', ${today}) AND o.created_at < (date_trunc('year', ${today}) + interval '1 year')`;
+  } else if (range === "custom" && start && end) {
+    params.push(start, end);
+    whereSQL = `o.created_at::date BETWEEN $1 AND $2`;
+  } else {
+    whereSQL = `TRUE`;
+  }
+
+  const q = `
+    SELECT
+      COALESCE(SUM(o.total) FILTER (WHERE lower(o.metode_pembayaran) LIKE 'tunai%'), 0)   AS tunai_total,
+      COUNT(*) FILTER (WHERE lower(o.metode_pembayaran) LIKE 'tunai%')                    AS tunai_transaksi,
+      COALESCE(SUM(o.total) FILTER (WHERE lower(o.metode_pembayaran) LIKE 'qris%'), 0)    AS qris_total,
+      COUNT(*) FILTER (WHERE lower(o.metode_pembayaran) LIKE 'qris%')                     AS qris_transaksi
+    FROM orders o
+    WHERE ${whereSQL}
+  `;
+
+  try {
+    const { rows } = await pool.query(q, params);
+    const r = rows?.[0] || {};
+    res.json({
+      tunai: { total: Number(r.tunai_total || 0), transaksi: Number(r.tunai_transaksi || 0) },
+      qris:  { total: Number(r.qris_total  || 0), transaksi: Number(r.qris_transaksi  || 0) }
+    });
+  } catch (err) {
+    console.error("Error getPaymentBreakdown:", err);
+    res.status(500).json({ success: false, message: "DB error" });
+  }
+};
+

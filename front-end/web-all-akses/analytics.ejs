@@ -85,7 +85,28 @@
           </div>
         </div>
       </div>
-      
+    </div>
+
+    <!-- Breakdown Metode Pembayaran -->
+    <div class="row g-3 mb-3">
+      <div class="col-12 col-md-6">
+        <div class="card shadow-sm border-0">
+          <div class="card-body py-2">
+            <div class="text-muted small">Pembayaran Tunai</div>
+            <div id="cashTotal" class="fw-bold fs-5">Rp 0</div>
+            <div class="text-muted small">Transaksi: <span id="cashCount">0</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="card shadow-sm border-0">
+          <div class="card-body py-2">
+            <div class="text-muted small">Pembayaran QRIS</div>
+            <div id="qrisTotal" class="fw-bold fs-5">Rp 0</div>
+            <div class="text-muted small">Transaksi: <span id="qrisCount">0</span></div>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="card shadow-sm border-0">
       <div class="card-body">
@@ -243,6 +264,28 @@
     });
   }
 
+  // ambil ringkasan pembayaran Tunai vs QRIS untuk periode yang sama
+  async function loadPaymentBreakdown(params = { range: 'day' }){
+    try{
+      const res = await fetch('/api/orders/analytics/payments?' + new URLSearchParams(params));
+      const data = await res.json();
+      const cashTotalEl = document.getElementById('cashTotal');
+      const cashCountEl = document.getElementById('cashCount');
+      const qrisTotalEl = document.getElementById('qrisTotal');
+      const qrisCountEl = document.getElementById('qrisCount');
+      if (data?.tunai){
+        if (cashTotalEl) cashTotalEl.textContent = fmtIDR(data.tunai.total || 0);
+        if (cashCountEl) cashCountEl.textContent = Number(data.tunai.transaksi || 0).toLocaleString('id-ID');
+      }
+      if (data?.qris){
+        if (qrisTotalEl) qrisTotalEl.textContent = fmtIDR(data.qris.total || 0);
+        if (qrisCountEl) qrisCountEl.textContent = Number(data.qris.transaksi || 0).toLocaleString('id-ID');
+      }
+    } catch(e){
+      console.error('loadPaymentBreakdown error', e);
+    }
+  }
+
   // tombol filter
   document.querySelectorAll("[data-range]").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -256,7 +299,9 @@
         document.getElementById("customRange").classList.remove("d-none");
       } else {
         document.getElementById("customRange").classList.add("d-none");
-        loadAnalytics({ range });
+        const p = { range };
+        loadAnalytics(p);
+        loadPaymentBreakdown(p);
       }
     });
   });
@@ -264,13 +309,19 @@
   document.getElementById("btnApplyRange").addEventListener("click", () => {
     const start = document.getElementById("startDate").value;
     const end = document.getElementById("endDate").value;
-    if (start && end) loadAnalytics({ range: "custom", start, end });
+    if (start && end) {
+      const p = { range: "custom", start, end };
+      loadAnalytics(p);
+      loadPaymentBreakdown(p);
+    }
   });
 
   // pertama kali: harian
   const firstBtn = document.querySelector('[data-range="day"]');
   if (firstBtn) { firstBtn.classList.remove('btn-outline-primary'); firstBtn.classList.add('btn-primary'); }
-  loadAnalytics({ range: "day" });
+  const initParams = { range: "day" };
+  loadAnalytics(initParams);
+  loadPaymentBreakdown(initParams);
 </script>
 
 </body>
