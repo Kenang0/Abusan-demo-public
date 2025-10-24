@@ -140,30 +140,11 @@
                 var printBtn = col.querySelector('[data-print="' + o.id + '"]');
                 if (printBtn) {
                   printBtn.addEventListener('click', function(){
-                    // Prefer tab baru agar stabil di Android/RawBT; kalau gagal, pakai iframe
                     var ts2 = Date.now();
                     var w = null;
                     try { w = window.open('/receipt/' + o.id + '?paper=58&auto=1&_=' + ts2, '_blank'); } catch(e){}
                     if (!w) {
-                      try {
-                        var frame = document.createElement('iframe');
-                        frame.style.position = 'fixed';
-                        frame.style.right = '0';
-                        frame.style.bottom = '0';
-                        frame.style.width = '1px';
-                        frame.style.height = '1px';
-                        frame.style.opacity = '0';
-                        frame.setAttribute('aria-hidden','true');
-                        frame.setAttribute('data-receipt', String(o.id));
-                        var ts = Date.now();
-                        frame.src = '/receipt/' + o.id + '?paper=58&auto=1&embed=1&_=' + ts;
-                        // Fallback clean-up jika tidak ada sinyal afterprint (2 menit)
-                        setTimeout(function(){ if (frame && frame.parentNode) frame.parentNode.removeChild(frame); }, 120000);
-                        document.body.appendChild(frame);
-                      } catch (e) {
-                        // terakhir: coba lagi tab baru
-                        window.open('/receipt/' + o.id + '?paper=58&auto=1&_=' + Date.now(), '_blank');
-                      }
+                      alert('Pop-up diblokir. Izinkan pop-up untuk mencetak struk.');
                     }
                   });
                 }
@@ -195,15 +176,7 @@
 
         // initial load → tampilkan "Hari ini" saat pertama buka
         loadRekap({ range: "today" });
-        // Listener dari halaman struk (iframe/tab): hapus iframe saat dialog print ditutup
-        window.addEventListener('message', function(ev){
-          if (!ev || !ev.data || ev.data.type !== 'receipt-print-done') return;
-          var id = ev.data.orderId;
-          if (!id) return;
-          document.querySelectorAll('iframe[data-receipt="' + id + '"]').forEach(function(fr){
-            try { fr.parentNode && fr.parentNode.removeChild(fr); } catch(e){}
-          });
-        });
+        // Tidak ada iframe fallback; tidak perlu cleanup listener
 
     </script>
 

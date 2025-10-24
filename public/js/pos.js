@@ -387,22 +387,11 @@ async function submitOrder() {
     const printCheckbox = document.getElementById('printReceiptChk');
     const shouldPrint = !!(printCheckbox && printCheckbox.checked);
     if (shouldPrint && orderId) {
-      try {
-        var frame = document.createElement('iframe');
-        frame.style.position = 'fixed';
-        frame.style.right = '0';
-        frame.style.bottom = '0';
-        frame.style.width = '1px';
-        frame.style.height = '1px';
-        frame.style.opacity = '0';
-        frame.setAttribute('aria-hidden','true');
-        var ts = Date.now();
-        frame.src = '/receipt/' + orderId + '?paper=58&auto=1&embed=1&_=' + ts;
-        frame.onload = function(){ setTimeout(function(){ if (frame && frame.parentNode) frame.parentNode.removeChild(frame); }, 10000); };
-        document.body.appendChild(frame);
-      } catch (e) {
-        var ts2 = Date.now();
-        window.open('/receipt/' + orderId + '?paper=58&auto=1&_=' + ts2, '_blank');
+      var ts2 = Date.now();
+      var w = null;
+      try { w = window.open('/receipt/' + orderId + '?paper=58&auto=1&_=' + ts2, '_blank'); } catch(e){}
+      if (!w) {
+        notify('Pop-up diblokir. Izinkan pop-up untuk mencetak struk.', 'warning');
       }
     }
 

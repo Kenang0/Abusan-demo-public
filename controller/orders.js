@@ -179,6 +179,7 @@ export const getOrderReceipt = async (req, res) => {
 
     const paper = (req.query.paper === '80') ? '80' : '58';
     const auto = req.query.auto === '1';
+    const plain = req.query.plain === '1';
     const tailFeedMm = (() => {
       const q = Number(req.query.tail);
       if (Number.isFinite(q) && q >= 0 && q <= 50) return Math.round(q);
@@ -187,7 +188,7 @@ export const getOrderReceipt = async (req, res) => {
       return 12; // default 12mm
     })();
 
-    res.render('receipt', { order, shop, paper, auto, tailFeedMm });
+    res.render('receipt', { order, shop, paper, auto, tailFeedMm, plain });
   } catch (e) {
     console.error(e);
     res.status(500).send('Gagal memuat struk');
