@@ -9,22 +9,39 @@
     html, body{ margin:0; padding:0; }
     /* Gunakan px untuk stabilitas di Android WebView */
     body{ width: <%= paper === '80' ? '576px' : '384px' %>; margin: 0 auto; font: 12px/1.35 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#000; }
-    .wrap{ padding: 8px 8px 4px; }
-    .logo{ display:block; margin: 0 auto 2px; max-width: 60%; height:auto; }
+    .wrap{ padding: 8px 8px 2px; }
+    .logo{ display:block; margin: 0 auto 4px; max-width: 60%; height:auto; }
     .header-tight{ line-height: 1; }
     .center{ text-align: center; }
     .left{ text-align: left; }
     .right{ text-align: right; }
     .bold{ font-weight: 700; }
     .sep{ margin: 6px 0; border-top: 1px solid #000; }
-    .row{ display:flex; justify-content:space-between; gap:6px; }
+    .receipt-row{ display:flex; justify-content:space-between; gap:6px; }
     .small{ font-size: 11px; color:#000; }
     .muted{ color:#444; }
     .tot{ font-size: 13px; font-weight:700; }
-    .items{ margin: 6px 0; }
-    .item{ display:flex; justify-content:space-between; gap:6px; margin: 2px 0; }
+    .meta-block{ display:grid; gap:1px; }
+    .meta-line{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+    .meta-label{ color:#444; min-width:64px; }
+    .meta-value{ text-align:right; flex:1; }
+    .pay-summary{ margin-top: 6px; padding-top: 5px; }
+    .pay-summary .receipt-row{ margin-top: 2px; }
+    .pay-summary .label{ color:#444; }
+    .pay-summary .value{ text-align:right; }
+    .items{ margin: 8px 0; }
+    .item{ display:flex; justify-content:space-between; gap:8px; margin: 4px 0 0; }
+    .item + .item-sub{ margin-bottom: 5px; }
+    .item-sub{ display:flex; justify-content:space-between; gap:8px; margin: 1px 0 0; }
     .name{ flex: 1 1 auto; }
     .qtyprice{ white-space:nowrap; }
+    .item-sub .name{ color:#555; }
+    .item-sub .qtyprice{ color:#555; }
+    .summary-box{ margin-top: 6px; padding: 6px 0 0; }
+    .summary-box .receipt-row{ align-items:flex-end; }
+    .summary-box .tot + .pay-summary{ border-top: 1px dashed #000; }
+    .summary-box .label{ flex: 1 1 auto; }
+    .summary-box .value{ flex: 0 0 130px; text-align:right; white-space:nowrap; }
     .addr-line{ white-space: normal; word-break: break-word; }
     .xsmall{ font-size: 10px; }
     .footer{ margin-top:8px; text-align:center; }
@@ -34,7 +51,7 @@
       @page { margin: 0; }
       body { margin:0; width: auto !important; }
       /* Hindari flex saat print untuk stabilitas */
-      .row, .item { display: block !important; }
+      .receipt-row, .item { display: block !important; }
       .name { display:inline-block !important; width:60%; }
       .qtyprice { display:inline-block !important; width:38%; text-align:right; }
       .logo { max-width: 120px !important; max-height: 60px !important; }
@@ -47,7 +64,7 @@
   <style>
     /* Mode plain untuk diagnosis: tanpa logo dan layout sederhana */
     .logo { display:none !important; }
-    .row, .item { display:block !important; }
+    .receipt-row, .item { display:block !important; }
     .name { display:inline-block !important; width:60%; }
     .qtyprice { display:inline-block !important; width:38%; text-align:right; }
     .sep{ border-top:1px solid #000; }
@@ -95,13 +112,25 @@
       </div>
     </div>
     <div class="sep"></div>
-    <div class="row small">
-      <div>Kode: <span class="bold"><%= order.code %></span></div>
-      <div><%= order.createdAtLabel %></div>
-    </div>
-    <div class="row small">
-      <div>Metode: <%= order.paymentMethod %></div>
-      <% if (order.note) { %><div>Cat: <%= order.note %></div><% } %>
+    <div class="meta-block small">
+      <div class="meta-line">
+        <div class="meta-label">Kode</div>
+        <div class="meta-value bold"><%= order.code %></div>
+      </div>
+      <div class="meta-line">
+        <div class="meta-label">Waktu</div>
+        <div class="meta-value"><%= order.createdAtLabel %></div>
+      </div>
+      <div class="meta-line">
+        <div class="meta-label">Metode</div>
+        <div class="meta-value"><%= order.paymentMethod %></div>
+      </div>
+      <% if (order.cashierName) { %>
+        <div class="meta-line">
+          <div class="meta-label">Kasir</div>
+          <div class="meta-value"><%= order.cashierName %></div>
+        </div>
+      <% } %>
     </div>
     <div class="sep"></div>
     <div class="items">
@@ -110,16 +139,30 @@
           <div class="name"><%= it.product_name %></div>
           <div class="qtyprice"><%= 'x ' + it.quantity %>  Rp <%= new Intl.NumberFormat('id-ID').format(it.product_price) %></div>
         </div>
-        <div class="item muted">
+        <div class="item-sub muted">
           <div class="name">&nbsp;</div>
           <div class="qtyprice">Subtotal: Rp <%= new Intl.NumberFormat('id-ID').format(it.subtotal) %></div>
         </div>
       <% }) %>
     </div>
     <div class="sep"></div>
-    <div class="row tot">
-      <div>Total</div>
-      <div>Rp <%= new Intl.NumberFormat('id-ID').format(order.total) %></div>
+    <div class="summary-box">
+      <div class="receipt-row tot">
+        <div class="label">Total</div>
+        <div class="value">Rp <%= new Intl.NumberFormat('id-ID').format(order.total) %></div>
+      </div>
+      <% if (order.paymentMethod === 'Tunai' && order.cashReceived !== null) { %>
+        <div class="pay-summary small">
+          <div class="receipt-row">
+            <div class="label">Uang Diterima</div>
+            <div class="value">Rp <%= new Intl.NumberFormat('id-ID').format(order.cashReceived) %></div>
+          </div>
+          <div class="receipt-row">
+            <div class="label">Kembalian</div>
+            <div class="value bold">Rp <%= new Intl.NumberFormat('id-ID').format(order.cashChange || 0) %></div>
+          </div>
+        </div>
+      <% } %>
     </div>
     <div class="footer small">
       <div>Terima kasih</div>

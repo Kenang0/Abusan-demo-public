@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title><%= pageTitle || 'Kelola Pegawai' %> - Abusan Karawaci</title>
+  <link rel="icon" type="image/png" href="/img/logo.jpg">
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f8fafc; color: #0f172a; font-family: "Inter", "Segoe UI", system-ui, sans-serif; min-height: 100vh; }
+    .navbar-main { background: rgba(255,255,255,.9); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(148,163,184,.25); box-shadow: 0 6px 18px rgba(15,23,42,.08); }
+    .navbar-brand { font-weight: 600; color: #4338ca !important; display: flex; align-items: center; gap: .6rem; }
+    .navbar-brand img { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; }
+    .nav-link { font-weight: 500; color: #475569 !important; padding: .4rem .9rem !important; border-radius: 999px; transition: background .2s; }
+    .nav-link:hover { background: rgba(99,102,241,.12); }
+    .nav-link.active { color: #1d4ed8 !important; background: rgba(99,102,241,.18); }
+    .card-rounded { border: 1px solid rgba(148,163,184,.25); border-radius: 1rem; background: #fff; box-shadow: 0 15px 40px rgba(15,23,42,.08); }
+    .section-title { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; color: #64748b; font-weight: 600; }
+    .role-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: .25rem .65rem; font-size: .75rem; font-weight: 600; }
+    .role-pill.kasir { background: rgba(14,165,233,.12); color: #0369a1; }
+    .status-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: .25rem .65rem; font-size: .75rem; font-weight: 600; }
+    .status-pill.active { background: rgba(34,197,94,.12); color: #15803d; }
+    .status-pill.inactive { background: rgba(239,68,68,.12); color: #b91c1c; }
+    .notif-badge { min-width: 1.35rem; height: 1.35rem; display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; line-height: 1; padding: 0 .35rem; }
+  </style>
+</head>
+<body>
+  <% const navLinks = [
+      { label: 'Produk', href: '/dashboard' },
+      { label: 'History Log', children: [
+        { label: 'Log Produk', href: '/dashboard/log-produk' },
+        { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' },
+        { label: 'Log Keranjang', href: '/dashboard/log-keranjang' }
+      ] },
+      { label: 'Rekap Pemesanan', href: '/dashboard/rekap-pemesanan' },
+      ...(currentUser?.role === 'owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []),
+    ];
+    const dropdownLinks = [
+      ...(currentUser?.role === 'admin' ? [{ label: 'Kelola Akun', href: '/register' }] : []),
+      ...(['admin', 'owner'].includes(currentUser?.role) ? [{ label: 'Kelola Pegawai', href: '/dashboard/pegawai' }] : []),
+      { label: 'Pengaturan Akun', href: '/dashboard/settings' }
+    ];
+    const isActive = (href = '') => currentPath?.startsWith(href);
+    const isGroupActive = (items = []) => items.some((item) => isActive(item.href));
+  %>
+  <nav class="navbar navbar-expand-lg navbar-main sticky-top">
+    <div class="container">
+      <a class="navbar-brand" href="/dashboard">
+        <img src="/img/logo.jpg" alt="Logo" /> Abusan Karawaci
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarNav">
+        <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+          <% navLinks.forEach((item) => { %>
+            <% if (item.children && item.children.length) { %>
+              <li class="nav-item dropdown">
+                <a class="nav-link dropdown-toggle <%= isGroupActive(item.children) ? 'active' : '' %>" href="#" data-bs-toggle="dropdown" role="button" aria-expanded="false"><%= item.label %></a>
+                <ul class="dropdown-menu">
+                  <% item.children.forEach((child) => { %>
+                    <li><a class="dropdown-item <%= isActive(child.href) ? 'active' : '' %>" href="<%= child.href %>"><%= child.label %></a></li>
+                  <% }) %>
+                </ul>
+              </li>
+            <% } else { %>
+              <li class="nav-item">
+                <a class="nav-link <%= isActive(item.href) ? 'active' : '' %> d-inline-flex align-items-center gap-2" href="<%= item.href %>">
+                  <span><%= item.label %></span>
+                  <% if (item.href === '/dashboard/permintaan-perubahan' && pendingOrderChangeRequestCount > 0) { %>
+                    <span class="badge rounded-pill text-bg-danger notif-badge"><%= pendingOrderChangeRequestCount %></span>
+                  <% } %>
+                </a>
+              </li>
+            <% } %>
+          <% }) %>
+        </ul>
+        <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+              <span><%= currentUser?.full_name || 'Menu' %></span>
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <% dropdownLinks.forEach((item) => { %>
+                <li><a class="dropdown-item <%= isActive(item.href) ? 'active' : '' %>" href="<%= item.href %>"><%= item.label %></a></li>
+              <% }) %>
+              <li><hr class="dropdown-divider" /></li>
+              <li>
+                <form method="post" action="/login/logout" class="px-3 py-1">
+                  <button class="btn btn-link p-0 text-danger" type="submit">Logout</button>
+                </form>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-5">
+    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3 mb-4">
+      <div>
+        <h1 class="h4 mb-1">Kelola Pegawai</h1>
+        <p class="text-secondary mb-0">Kelola akun kasir tanpa mengubah halaman Kelola Akun owner.</p>
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        <div class="text-secondary small">Login pegawai memakai <strong>username</strong>.</div>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createEmployeeModal">Tambah Pegawai</button>
+      </div>
+    </div>
+
+    <% if (pageError) { %>
+      <div class="alert alert-danger card-rounded border-0"><%= pageError %></div>
+    <% } %>
+
+    <div class="card-rounded p-4">
+      <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-lg-between gap-3 mb-3">
+        <div class="d-flex align-items-center justify-content-between gap-3">
+          <span class="section-title">Daftar Pegawai</span>
+          <span class="text-secondary small" id="employeeResultLabel"><%= (users || []).length %> dari <%= (users || []).length %> akun kasir</span>
+        </div>
+        <div class="row g-2 w-100 w-lg-auto" style="max-width: 540px;">
+          <div class="col-sm-7">
+            <input
+              type="search"
+              id="employeeSearchInput"
+              class="form-control"
+              placeholder="Cari nama atau username">
+          </div>
+          <div class="col-sm-5">
+            <select id="employeeSortSelect" class="form-select">
+              <option value="active">Data Aktif</option>
+              <option value="inactive">Data Nonaktif</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <% if ((users || []).length) { %>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Nama</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Dibuat</th>
+                <th class="text-end">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="employeeTableBody">
+              <% users.forEach((user) => { %>
+                <tr
+                  data-employee-row
+                  data-full-name="<%= String(user.full_name || '').toLowerCase() %>"
+                  data-username="<%= String(user.username || '').toLowerCase() %>"
+                  data-created-at="<%= new Date(user.created_at).getTime() %>"
+                  data-is-active="<%= user.is_active ? '1' : '0' %>">
+                  <td class="fw-semibold"><%= user.full_name %></td>
+                  <td><code><%= user.username %></code></td>
+                  <td><span class="role-pill kasir"><%= user.role %></span></td>
+                  <td>
+                    <span class="status-pill <%= user.is_active ? 'active' : 'inactive' %>">
+                      <%= user.is_active ? 'Aktif' : 'Nonaktif' %>
+                    </span>
+                  </td>
+                  <td><%= new Date(user.created_at).toLocaleString('id-ID') %></td>
+                  <td class="text-end">
+                    <div class="d-inline-flex gap-2">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        data-bs-toggle="modal"
+                        data-bs-target="#editEmployeeModal"
+                        data-id="<%= user.id %>"
+                        data-full-name="<%= user.full_name %>"
+                        data-username="<%= user.username %>"
+                        data-role="<%= user.role %>">
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-warning"
+                        data-bs-toggle="modal"
+                        data-bs-target="#resetPasswordModal"
+                        data-id="<%= user.id %>"
+                        data-full-name="<%= user.full_name %>">
+                        Reset Password
+                      </button>
+                      <form method="post" action="/dashboard/pegawai/<%= user.id %>/toggle-active" class="d-inline">
+                        <button type="submit" class="btn btn-sm <%= user.is_active ? 'btn-outline-danger' : 'btn-outline-success' %>">
+                          <%= user.is_active ? 'Nonaktifkan' : 'Aktifkan' %>
+                        </button>
+                      </form>
+                    </div>
+                    <% if (String(updateTargetId || '') === String(user.id) && (updateErrors || []).length) { %>
+                      <div class="alert alert-danger small text-start mt-2 mb-0">
+                        <ul class="mb-0 ps-3">
+                          <% updateErrors.forEach((msg) => { %>
+                            <li><%= msg %></li>
+                          <% }) %>
+                        </ul>
+                      </div>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mt-3">
+          <div class="small text-secondary" id="employeePaginationSummary">Halaman 1</div>
+          <nav aria-label="Pagination pegawai">
+            <ul class="pagination pagination-sm mb-0" id="employeePagination"></ul>
+          </nav>
+        </div>
+        <div id="employeeEmptySearchState" class="text-center text-secondary py-5 d-none">
+          Tidak ada pegawai yang cocok dengan pencarian atau urutan yang dipilih.
+        </div>
+      <% } else { %>
+        <div class="text-center text-secondary py-5">Belum ada akun kasir yang tercatat.</div>
+      <% } %>
+    </div>
+  </main>
+
+  <div class="modal fade" id="createEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form class="modal-content" method="post" action="/dashboard/pegawai" novalidate>
+        <div class="modal-header">
+          <h5 class="modal-title">Tambah Pegawai</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body">
+          <% if ((createErrors || []).length) { %>
+            <div class="alert alert-danger" role="alert">
+              <ul class="mb-0 ps-3">
+                <% createErrors.forEach((msg) => { %>
+                  <li><%= msg %></li>
+                <% }) %>
+              </ul>
+            </div>
+          <% } %>
+          <div class="mb-3">
+            <label class="form-label">Nama Lengkap</label>
+            <input type="text" name="full_name" class="form-control" value="<%= createData?.full_name || '' %>" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input type="text" name="username" class="form-control" value="<%= createData?.username || '' %>" required>
+            <div class="form-text">Dipakai pegawai untuk login. Gunakan huruf kecil tanpa spasi.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Role</label>
+            <select name="role" class="form-select">
+              <option value="kasir" <%= createData?.role === 'kasir' ? 'selected' : '' %>>Kasir</option>
+            </select>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">Password</label>
+              <input type="password" name="password" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Konfirmasi Password</label>
+              <input type="password" name="confirm_password" class="form-control" required>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Buat Akun Pegawai</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form class="modal-content" method="post" id="editEmployeeForm">
+        <div class="modal-header">
+          <h5 class="modal-title">Edit Pegawai</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">Nama Lengkap</label>
+            <input type="text" class="form-control" name="full_name" id="edit-full-name" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Username</label>
+            <input type="text" class="form-control" name="username" id="edit-username" required>
+          </div>
+          <div class="mb-0">
+            <label class="form-label">Role</label>
+            <select class="form-select" name="role" id="edit-role">
+              <option value="kasir">Kasir</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <% const resetTargetUser = (users || []).find((user) => String(user.id) === String(resetTargetId || '')); %>
+      <% const resetPasswordError = (resetErrors || []).find((msg) => /password baru/i.test(msg)); %>
+      <% const resetConfirmError = (resetErrors || []).find((msg) => /konfirmasi/i.test(msg)); %>
+      <form class="modal-content" method="post" id="resetPasswordForm">
+        <div class="modal-header">
+          <h5 class="modal-title">Reset Password Pegawai</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body">
+          <p class="text-secondary mb-3">Atur password baru untuk <strong id="reset-full-name"><%= resetTargetUser?.full_name || 'pegawai' %></strong>.</p>
+          <% if ((resetErrors || []).length) { %>
+            <div class="alert alert-danger" role="alert">
+              <ul class="mb-0 ps-3">
+                <% resetErrors.forEach((msg) => { %>
+                  <li><%= msg %></li>
+                <% }) %>
+              </ul>
+            </div>
+          <% } %>
+          <div class="mb-3">
+            <label class="form-label">Password Baru</label>
+            <input type="password" class="form-control <%= resetPasswordError ? 'is-invalid' : '' %>" name="new_password" required>
+            <% if (resetPasswordError) { %>
+              <div class="invalid-feedback"><%= resetPasswordError %></div>
+            <% } %>
+          </div>
+          <div class="mb-0">
+            <label class="form-label">Konfirmasi Password Baru</label>
+            <input type="password" class="form-control <%= resetConfirmError ? 'is-invalid' : '' %>" name="confirm_password" required>
+            <% if (resetConfirmError) { %>
+              <div class="invalid-feedback"><%= resetConfirmError %></div>
+            <% } %>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-warning">Reset Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script>
+    (() => {
+      const url = new URL(window.location.href);
+      let changed = false;
+      if (url.searchParams.has('success')) {
+        url.searchParams.delete('success');
+        changed = true;
+      }
+      if (url.searchParams.has('error')) {
+        url.searchParams.delete('error');
+        changed = true;
+      }
+      if (changed) {
+        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+
+      const editModal = document.getElementById('editEmployeeModal');
+      const editForm = document.getElementById('editEmployeeForm');
+      const resetModal = document.getElementById('resetPasswordModal');
+      const resetForm = document.getElementById('resetPasswordForm');
+      const resetName = document.getElementById('reset-full-name');
+      const createModal = document.getElementById('createEmployeeModal');
+      const searchInput = document.getElementById('employeeSearchInput');
+      const sortSelect = document.getElementById('employeeSortSelect');
+      const tableBody = document.getElementById('employeeTableBody');
+      const resultLabel = document.getElementById('employeeResultLabel');
+      const emptySearchState = document.getElementById('employeeEmptySearchState');
+      const paginationRoot = document.getElementById('employeePagination');
+      const paginationSummary = document.getElementById('employeePaginationSummary');
+      const pageSize = 10;
+      let currentPage = 1;
+
+      const renderEmployeePagination = (visibleRows) => {
+        if (!paginationRoot || !paginationSummary) return;
+        const total = visibleRows.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        visibleRows.forEach((row, index) => {
+          const start = (currentPage - 1) * pageSize;
+          const end = start + pageSize;
+          row.classList.toggle('d-none', index < start || index >= end);
+        });
+
+        if (!total) {
+          paginationSummary.textContent = 'Tidak ada data';
+          paginationRoot.innerHTML = '';
+          return;
+        }
+
+        const startItem = ((currentPage - 1) * pageSize) + 1;
+        const endItem = Math.min(currentPage * pageSize, total);
+        paginationSummary.textContent = `Menampilkan ${startItem}-${endItem} dari ${total} data`;
+
+        const pageItems = [];
+        const pushPage = (label, page, disabled = false, active = false) => {
+          pageItems.push(`
+            <li class="page-item ${disabled ? 'disabled' : ''} ${active ? 'active' : ''}">
+              <button type="button" class="page-link" data-page="${page}" ${disabled ? 'disabled' : ''}>${label}</button>
+            </li>
+          `);
+        };
+
+        pushPage('‹', currentPage - 1, currentPage === 1);
+        for (let page = 1; page <= totalPages; page += 1) {
+          pushPage(String(page), page, false, page === currentPage);
+        }
+        pushPage('›', currentPage + 1, currentPage === totalPages);
+        paginationRoot.innerHTML = pageItems.join('');
+      };
+
+      const applyEmployeeFilters = (resetPage = false) => {
+        if (!tableBody) return;
+        if (resetPage) currentPage = 1;
+        const rows = Array.from(tableBody.querySelectorAll('[data-employee-row]'));
+        const keyword = (searchInput?.value || '').trim().toLowerCase();
+        const filterValue = sortSelect?.value || 'active';
+
+        rows.forEach((row) => {
+          const haystack = `${row.dataset.fullName || ''} ${row.dataset.username || ''}`.trim();
+          const isActive = (row.dataset.isActive || '0') === '1';
+          const matchStatus = filterValue === 'inactive' ? !isActive : isActive;
+          const matchKeyword = !keyword || haystack.includes(keyword);
+          const match = matchStatus && matchKeyword;
+          row.classList.toggle('d-none', !match);
+        });
+
+        const visibleRows = rows.filter((row) => !row.classList.contains('d-none'));
+        visibleRows.sort((left, right) =>
+          Number(right.dataset.createdAt || 0) - Number(left.dataset.createdAt || 0)
+        );
+
+        visibleRows.forEach((row) => tableBody.appendChild(row));
+
+        if (resultLabel) {
+          resultLabel.textContent = `${visibleRows.length} dari ${rows.length} akun kasir`;
+        }
+        if (emptySearchState) {
+          emptySearchState.classList.toggle('d-none', visibleRows.length > 0);
+        }
+        renderEmployeePagination(visibleRows);
+      };
+
+      editModal?.addEventListener('show.bs.modal', (event) => {
+        const button = event.relatedTarget;
+        if (!button || !editForm) return;
+        editForm.action = `/dashboard/pegawai/${button.dataset.id}`;
+        document.getElementById('edit-full-name').value = button.dataset.fullName || '';
+        document.getElementById('edit-username').value = button.dataset.username || '';
+        document.getElementById('edit-role').value = button.dataset.role || 'kasir';
+      });
+
+      resetModal?.addEventListener('show.bs.modal', (event) => {
+        const button = event.relatedTarget;
+        if (!button || !resetForm) return;
+        resetForm.action = `/dashboard/pegawai/${button.dataset.id}/reset-password`;
+        resetForm.reset();
+        if (resetName) resetName.textContent = button.dataset.fullName || 'pegawai';
+      });
+
+      <% if ((createErrors || []).length) { %>
+        const modal = bootstrap.Modal.getOrCreateInstance(createModal);
+        modal.show();
+      <% } %>
+
+      <% if ((resetErrors || []).length && resetTargetId) { %>
+        const resetErrorModal = bootstrap.Modal.getOrCreateInstance(resetModal);
+        resetForm.action = '/dashboard/pegawai/<%= resetTargetId %>/reset-password';
+        if (resetName) resetName.textContent = '<%= String(resetTargetUser?.full_name || 'pegawai').replace(/'/g, "\\'") %>';
+        resetErrorModal.show();
+      <% } %>
+
+      <% if (createSuccess) { %>
+        Swal.fire({
+          icon: 'success',
+          title: '<%= String(createSuccess).replace(/'/g, "\\'") %>',
+          confirmButtonText: 'OK',
+          heightAuto: false,
+        });
+      <% } %>
+
+      searchInput?.addEventListener('input', () => applyEmployeeFilters(true));
+      sortSelect?.addEventListener('change', () => applyEmployeeFilters(true));
+      paginationRoot?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-page]');
+        if (!button) return;
+        const nextPage = Number(button.dataset.page || 1);
+        if (!Number.isInteger(nextPage) || nextPage < 1) return;
+        currentPage = nextPage;
+        applyEmployeeFilters(false);
+      });
+      applyEmployeeFilters(true);
+    })();
+  </script>
+</body>
+</html>

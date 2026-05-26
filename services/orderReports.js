@@ -58,6 +58,12 @@ const toIsoString = (value) => {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
+const normaliseCurrencyInput = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = Number(String(value).replace(/[^\d.-]/g, ''));
+  return Number.isFinite(numeric) ? numeric : null;
+};
+
 async function fetchOrderSnapshot(client, orderId) {
   const { rows } = await client.query(
     `
@@ -67,6 +73,7 @@ async function fetchOrderSnapshot(client, orderId) {
         o.metode_pembayaran,
         o.note,
         o.created_at,
+        o.metadata,
         COALESCE(SUM(oi.quantity), 0) AS item_count,
         COALESCE(string_agg(oi.product_name || ' x' || oi.quantity, ', ' ORDER BY oi.id), '') AS item_summary,
         COALESCE(
@@ -86,6 +93,7 @@ async function fetchOrderSnapshot(client, orderId) {
       FROM orders o
       LEFT JOIN order_items oi ON oi.order_id = o.id
       WHERE o.id = $1
+        AND COALESCE(o.status, 'completed') <> 'deleted'
       GROUP BY o.id
     `,
     [orderId]
@@ -103,6 +111,9 @@ async function fetchOrderSnapshot(client, orderId) {
     code: toOrderCode(row.id),
     total: Number(row.total ?? 0),
     paymentMethod: row.metode_pembayaran || null,
+    cashReceived: Number.isFinite(Number(row.metadata?.cash_received)) ? Number(row.metadata.cash_received) : null,
+    cashChange: Number.isFinite(Number(row.metadata?.cash_change)) ? Number(row.metadata.cash_change) : null,
+    metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata : {},
     note: row.note || '',
     createdAt: toIsoString(row.created_at),
     itemCount,
@@ -146,6 +157,7 @@ export async function getOrderRecap({ startDate, endDate }) {
     LEFT JOIN order_items oi ON oi.order_id = o.id
     WHERE o.created_at >= $1::timestamptz
       AND o.created_at < $2::timestamptz + INTERVAL '1 day'
+      AND COALESCE(o.status, 'completed') <> 'deleted'
     GROUP BY o.id
     ORDER BY o.created_at DESC
     `,
@@ -164,6 +176,7 @@ export async function getOrderRecap({ startDate, endDate }) {
       LEFT JOIN order_items oi ON oi.order_id = o.id
       WHERE o.created_at >= $1::timestamptz
         AND o.created_at < $2::timestamptz + INTERVAL '1 day'
+        AND COALESCE(o.status, 'completed') <> 'deleted'
       GROUP BY o.id, day
     )
     SELECT
@@ -221,6 +234,7 @@ export async function getHourlySummaryRange({ startDate, endDate }) {
        FROM orders o
        WHERE o.created_at >= $1::timestamptz
          AND o.created_at <  $2::timestamptz + INTERVAL '1 day'
+         AND COALESCE(o.status, 'completed') <> 'deleted'
        GROUP BY 1
      )
      SELECT h AS hour,
@@ -239,7 +253,7 @@ export async function getHourlySummaryRange({ startDate, endDate }) {
   }));
 }
 
-export async function updateOrderWithItems({ id, metodePembayaran, note, createdAt, items, actor }) {
+export async function updateOrderWithItems({ id, metodePembayaran, note, createdAt, items, cashReceived, cashChange, actor }) {
   const parsedId = Number.parseInt(id, 10);
   if (!Number.isInteger(parsedId) || parsedId <= 0) {
     throw new Error('ID order tidak valid.');
@@ -247,6 +261,8 @@ export async function updateOrderWithItems({ id, metodePembayaran, note, created
 
   const cleanMetode = metodePembayaran ? metodePembayaran.trim() : null;
   const cleanNote = note ? note.trim() : null;
+  const cleanCashReceived = normaliseCurrencyInput(cashReceived);
+  const cleanCashChange = normaliseCurrencyInput(cashChange);
   const cleanCreatedAt = createdAt ? new Date(createdAt) : null;
   if (cleanCreatedAt && Number.isNaN(cleanCreatedAt.getTime())) {
     throw new Error('Tanggal order tidak valid.');
@@ -306,18 +322,27 @@ export async function updateOrderWithItems({ id, metodePembayaran, note, created
       throw new Error('Total order tidak boleh nol.');
     }
 
+    const nextPaymentMethod = cleanMetode || beforeSnapshot.paymentMethod || 'Tunai';
+    const nextMetadata = {
+      ...(beforeSnapshot.metadata && typeof beforeSnapshot.metadata === 'object' ? beforeSnapshot.metadata : {})
+    };
+    if (nextPaymentMethod === 'Tunai') {
+      nextMetadata.cash_received = cleanCashReceived;
+      nextMetadata.cash_change = cleanCashChange;
+    } else {
+      delete nextMetadata.cash_received;
+      delete nextMetadata.cash_change;
+    }
+
     await client.query(
       `UPDATE orders
           SET total = $2,
               metode_pembayaran = $3,
               note = $4,
               created_at = COALESCE($5::timestamptz, created_at),
-              metadata = CASE
-                WHEN metadata IS NULL THEN NULL
-                ELSE metadata - 'manual_item_summary'
-              END
+              metadata = $6::jsonb
         WHERE id = $1`,
-      [parsedId, newTotal, cleanMetode, cleanNote, cleanCreatedAt]
+      [parsedId, newTotal, cleanMetode, cleanNote, cleanCreatedAt, JSON.stringify(nextMetadata)]
     );
 
     const afterSnapshot = await fetchOrderSnapshot(client, parsedId);
@@ -364,11 +389,16 @@ export async function deleteOrder({ id, actor }) {
       throw new Error('Order tidak ditemukan.');
     }
 
-    await client.query('DELETE FROM order_items WHERE order_id = $1', [parsedId]);
-    const { rows } = await client.query('DELETE FROM orders WHERE id = $1 RETURNING id', [parsedId]);
-    if (!rows.length) {
-      throw new Error('Order tidak ditemukan.');
-    }
+    await client.query(
+      `UPDATE orders
+          SET status = 'deleted',
+              deleted_at = NOW(),
+              deleted_by = $2,
+              delete_reason = COALESCE(delete_reason, 'Dihapus langsung dari dashboard owner.')
+        WHERE id = $1
+        RETURNING id`,
+      [parsedId, actor?.id ?? null]
+    );
 
     const changes = calculateOrderChanges(beforeSnapshot, null);
     await recordOrderLog(
@@ -384,7 +414,7 @@ export async function deleteOrder({ id, actor }) {
     );
 
     await client.query('COMMIT');
-    return rows[0];
+    return { id: parsedId };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

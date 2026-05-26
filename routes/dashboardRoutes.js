@@ -1,18 +1,47 @@
 ﻿// routes/dashboard.js
 import express from 'express';
-import { ensureAuth } from '../middleware/auth.js';
-import { index, productLogs, orderLogs, orderRecap, updateOrderEntry, deleteOrderEntry, exportOrderRecapPdf } from '../controller/dashboardController.js';
+import { ensureRoles } from '../middleware/auth.js';
+import { bindDashboardNotifications } from '../middleware/dashboardNotifications.js';
+import { index, productLogs, orderLogs, draftLogs, orderRecap, updateOrderEntry, deleteOrderEntry, exportOrderRecapPdf } from '../controller/dashboardController.js';
 import { showAccountSettings, updateAccountSettings } from '../controller/accountSettingsController.js';
+import { showEmployeeManagement, createEmployee, updateEmployee, resetEmployeePassword, toggleEmployeeActive } from '../controller/employeeManagementController.js';
+import { approveRequestEntry, rejectRequestEntry, showOrderChangeRequestsPage } from '../controller/orderApprovalController.js';
+import { allowCashierEditDraftRequest, approveDraftCancelEntry, handleOwnerDraftEdit, rejectDraftRequestEntry, showDraftEditPage } from '../controller/draftApprovalController.js';
 
 const router = express.Router();
-router.get('/', ensureAuth, index);
-router.get('/log-produk', ensureAuth, productLogs);
-router.get('/log-pemesanan', ensureAuth, orderLogs);
-router.get('/rekap-pemesanan', ensureAuth, orderRecap);
-router.get('/rekap-pemesanan/export.pdf', ensureAuth, exportOrderRecapPdf);
-router.get('/settings', ensureAuth, showAccountSettings);
-router.post('/rekap-pemesanan/:id', ensureAuth, updateOrderEntry);
-router.post('/rekap-pemesanan/:id/delete', ensureAuth, deleteOrderEntry);
-router.post('/settings', ensureAuth, updateAccountSettings);
+const ensureDashboardAccess = ensureRoles(['admin', 'owner'], {
+  loginPath: '/login',
+  forbiddenRedirectPath: '/',
+});
+const ensureOwnerAccess = ensureRoles(['owner'], {
+  loginPath: '/login',
+  forbiddenRedirectPath: '/dashboard',
+});
+
+router.use(ensureDashboardAccess, bindDashboardNotifications);
+
+router.get('/', ensureDashboardAccess, index);
+router.get('/log-produk', ensureDashboardAccess, productLogs);
+router.get('/log-pemesanan', ensureDashboardAccess, orderLogs);
+router.get('/log-keranjang', ensureDashboardAccess, draftLogs);
+router.get('/rekap-pemesanan', ensureDashboardAccess, orderRecap);
+router.get('/rekap-pemesanan/export.pdf', ensureDashboardAccess, exportOrderRecapPdf);
+router.get('/permintaan-perubahan', ensureOwnerAccess, showOrderChangeRequestsPage);
+router.get('/drafts/:id/edit', ensureOwnerAccess, showDraftEditPage);
+router.post('/drafts/:id/edit', ensureOwnerAccess, handleOwnerDraftEdit);
+router.post('/draft-requests/:id/allow-edit', ensureOwnerAccess, allowCashierEditDraftRequest);
+router.post('/draft-requests/:id/approve-cancel', ensureOwnerAccess, approveDraftCancelEntry);
+router.post('/draft-requests/:id/reject', ensureOwnerAccess, rejectDraftRequestEntry);
+router.post('/permintaan-perubahan/:id/approve', ensureOwnerAccess, approveRequestEntry);
+router.post('/permintaan-perubahan/:id/reject', ensureOwnerAccess, rejectRequestEntry);
+router.get('/pegawai', ensureDashboardAccess, showEmployeeManagement);
+router.post('/pegawai', ensureDashboardAccess, createEmployee);
+router.post('/pegawai/:id', ensureDashboardAccess, updateEmployee);
+router.post('/pegawai/:id/reset-password', ensureDashboardAccess, resetEmployeePassword);
+router.post('/pegawai/:id/toggle-active', ensureDashboardAccess, toggleEmployeeActive);
+router.get('/settings', ensureDashboardAccess, showAccountSettings);
+router.post('/rekap-pemesanan/:id', ensureDashboardAccess, updateOrderEntry);
+router.post('/rekap-pemesanan/:id/delete', ensureDashboardAccess, deleteOrderEntry);
+router.post('/settings', ensureDashboardAccess, updateAccountSettings);
 
 export default router;

@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8" />
-  <title>Login</title>
+  <title><%= pageTitle || 'Login' %></title>
   <link rel="icon" type="image/png" href="/img/logo.jpg">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
@@ -103,8 +103,8 @@
               <div class="logo-slot mx-auto mb-3">
                 <img src="/img/logo.jpg" alt="Logo Perusahaan" />
               </div>
-              <h1 class="h3 card-title mb-1">Login</h1>
-              <p class="text-secondary mb-0">Masuk untuk akses dashboard.</p>
+              <h1 class="h3 card-title mb-1"><%= heading || 'Login' %></h1>
+              <p class="text-secondary mb-0"><%= subtitle || 'Masuk untuk melanjutkan.' %></p>
             </div>
 
             <% if (errors && errors.length) { errors.forEach(function(e){ %>
@@ -113,10 +113,10 @@
               </div>
               <% }) } %>
 
-                <form method="post" action="/login" novalidate>
+                <form method="post" action="<%= formAction || '/login' %>" novalidate>
                   <div class="mb-3">
-                    <label class="form-label">Email</label>
-                    <input type="email" name="email" value="<%= data.email %>" placeholder=""
+                    <label class="form-label"><%= credentialLabel || 'Email' %></label>
+                    <input type="<%= credentialType || 'email' %>" name="<%= credentialField || 'email' %>" value="<%= data?.[credentialField || 'email'] || '' %>" placeholder=""
                       class="form-control form-control-lg" required />
                   </div>
 
@@ -126,9 +126,11 @@
                       required />
                   </div>
 
-                  <div class="d-flex justify-content-end align-items-center mb-4">
-                    <button type="button" class="btn btn-link text-muted small p-0" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">Forgot password?</button>
-                  </div>
+                  <% if (showForgotPassword !== false) { %>
+                    <div class="d-flex justify-content-end align-items-center mb-4">
+                      <button type="button" class="btn btn-link text-muted small p-0" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">Forgot password?</button>
+                    </div>
+                  <% } %>
 
                   <button class="btn btn-primary w-100 py-2" type="submit">Masuk</button>
                 </form>
@@ -139,6 +141,7 @@
     </div>
   </div>
 
+  <% if (showForgotPassword !== false) { %>
   <div class="modal fade" id="forgotPasswordModal" tabindex="-1" aria-labelledby="forgotPasswordLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content">
@@ -163,6 +166,7 @@
       </div>
     </div>
   </div>
+  <% } %>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {

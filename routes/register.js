@@ -1,17 +1,21 @@
 // routes/register.js
 import express from "express";
-import { ensureAuth } from '../middleware/auth.js';
+import { ensureRoles } from '../middleware/auth.js';
 import bcrypt from "bcrypt";
 import pg from "pg";
 import pool from "../db.js";
 
 const router = express.Router();
+const ensureDashboardAdmin = ensureRoles(['admin', 'owner'], {
+  loginPath: '/login',
+  forbiddenRedirectPath: '/',
+});
 
 
 
 
 // GET /register - tampilkan form
-router.get("/", ensureAuth, (req, res) => {
+router.get("/", ensureDashboardAdmin, (req, res) => {
   res.render("register", {
     data: { full_name: "", email: "", role: "admin" },
     errors: [],
@@ -20,7 +24,7 @@ router.get("/", ensureAuth, (req, res) => {
 });
 
 // POST /register - proses simpan user baru
-router.post("/", ensureAuth, async (req, res) => {
+router.post("/", ensureDashboardAdmin, async (req, res) => {
   const { full_name, email, password, confirm_password, role } = req.body;
   const errors = [];
 

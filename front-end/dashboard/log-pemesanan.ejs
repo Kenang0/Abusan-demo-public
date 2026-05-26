@@ -17,6 +17,7 @@
     .card-rounded { border: 1px solid rgba(148, 163, 184, .3); border-radius: 1rem; box-shadow: 0 10px 30px rgba(15, 23, 42, .06); background: #fff; }
     .log-meta dt { font-weight: 600; }
     .log-meta dd { margin-bottom: .35rem; }
+    .notif-badge { min-width: 1.35rem; height: 1.35rem; display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; line-height: 1; padding: 0 .35rem; }
   </style>
 </head>
 <body>
@@ -24,12 +25,15 @@
       { label: 'Produk', href: '/dashboard' },
       { label: 'History Log', children: [
         { label: 'Log Produk', href: '/dashboard/log-produk' },
-        { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' }
+        { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' },
+        { label: 'Log Keranjang', href: '/dashboard/log-keranjang' }
       ] },
       { label: 'Rekap Pemesanan', href: '/dashboard/rekap-pemesanan' },
+      ...(currentUser?.role === 'owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []),
     ];
     const dropdownLinks=[
       ...(currentUser?.role === 'admin' ? [{ label: 'Kelola Akun', href: '/register' }] : []),
+      ...(['admin', 'owner'].includes(currentUser?.role) ? [{ label: 'Kelola Pegawai', href: '/dashboard/pegawai' }] : []),
       { label: 'Pengaturan Akun', href: '/dashboard/settings' }
     ];
     const isActive=(href)=> currentPath?.startsWith(href);
@@ -61,8 +65,11 @@
               </li>
             <% } else { %>
               <li class="nav-item">
-                <a class="nav-link <%= isActive(item.href)?'active':'' %>" href="<%= item.href %>">
-                  <%= item.label %>
+                <a class="nav-link <%= isActive(item.href)?'active':'' %> d-inline-flex align-items-center gap-2" href="<%= item.href %>">
+                  <span><%= item.label %></span>
+                  <% if (item.href === '/dashboard/permintaan-perubahan' && pendingOrderChangeRequestCount > 0) { %>
+                    <span class="badge rounded-pill text-bg-danger notif-badge"><%= pendingOrderChangeRequestCount %></span>
+                  <% } %>
                 </a>
               </li>
             <% } %>
@@ -70,8 +77,8 @@
         </ul>
         <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
           <li class="nav-item dropdown">
-            <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
-              <%= currentUser?.full_name || 'Menu' %>
+            <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+              <span><%= currentUser?.full_name || 'Menu' %></span>
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
               <% dropdownLinks.forEach(d=>{ %>
@@ -94,6 +101,33 @@
       <div>
         <h1 class="h4 mb-1">Log Aktivitas Pemesanan</h1>
         <p class="text-secondary mb-0">Catatan perubahan pesanan akan muncul di sini.</p>
+      </div>
+    </div>
+    <div class="card-rounded p-4 mb-4">
+      <form class="row g-3 align-items-end" method="get" action="/dashboard/log-pemesanan">
+        <div class="col-md-3">
+          <label class="form-label">Tampilkan</label>
+          <select name="limit" class="form-select">
+            <% (limitOptions || [10,25,50,100,200]).forEach((option) => { %>
+              <option value="<%= option %>" <%= String(filters?.limit) === String(option) ? 'selected' : '' %>><%= option === 'all' ? 'Semua data' : `${option} data` %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Dari tanggal</label>
+          <input type="date" name="start" class="form-control" value="<%= filters?.start || '' %>">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label">Sampai tanggal</label>
+          <input type="date" name="end" class="form-control" value="<%= filters?.end || '' %>">
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+          <button type="submit" class="btn btn-primary flex-grow-1">Terapkan</button>
+          <a href="/dashboard/log-pemesanan" class="btn btn-outline-secondary">Reset</a>
+        </div>
+      </form>
+      <div class="small text-secondary mt-3">
+        Menampilkan <strong><%= shownCount || 0 %></strong> log. Rentang: <strong><%= rangeLabel || 'Semua tanggal' %></strong>.
       </div>
     </div>
 

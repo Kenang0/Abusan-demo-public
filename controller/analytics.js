@@ -78,6 +78,7 @@ export const getAnalytics = async (req, res) => {
       COALESCE(SUM(o.total), 0)   AS total_penjualan
     FROM orders o
     WHERE ${whereSQL}
+      AND COALESCE(o.status, 'completed') <> 'deleted'
     GROUP BY 1, 2
     ORDER BY 1 ASC
   `;
@@ -122,6 +123,7 @@ export const getPaymentBreakdown = async (req, res) => {
       COUNT(*) FILTER (WHERE lower(o.metode_pembayaran) LIKE 'qris%')                     AS qris_transaksi
     FROM orders o
     WHERE ${whereSQL}
+      AND COALESCE(o.status, 'completed') <> 'deleted'
   `;
 
   try {

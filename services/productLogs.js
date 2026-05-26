@@ -27,16 +27,39 @@ export async function recordProductLog(action, productId, payload = null, actor 
   );
 }
 
-export async function fetchProductLogs(limit = 200) {
+export async function fetchProductLogs(options = 200) {
   await ensureTable();
+  const config = typeof options === 'number' ? { limit: options } : (options || {});
+  const unlimited = String(config.limit || '').toLowerCase() === 'all';
+  const safeLimit = Number.isInteger(config.limit) && config.limit > 0 ? config.limit : 200;
+  const params = [];
+  const where = [];
+
+  if (config.startDate instanceof Date && !Number.isNaN(config.startDate.getTime())) {
+    params.push(config.startDate);
+    where.push(`l.created_at >= $${params.length}`);
+  }
+
+  if (config.endDate instanceof Date && !Number.isNaN(config.endDate.getTime())) {
+    params.push(config.endDate);
+    where.push(`l.created_at < $${params.length}`);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const limitSql = unlimited ? '' : `LIMIT $${params.length + 1}`;
+  if (!unlimited) {
+    params.push(safeLimit);
+  }
+
   const { rows } = await pool.query(
     `SELECT l.id, l.action, l.product_id, l.payload, l.actor, l.created_at,
             COALESCE(p.name, l.payload->>'name') AS product_name
        FROM product_logs l
        LEFT JOIN products p ON p.id = l.product_id
+       ${whereSql}
        ORDER BY l.created_at DESC
-       LIMIT $1`,
-    [limit]
+       ${limitSql}`,
+    params
   );
   return rows;
 }

@@ -17,6 +17,7 @@
     .card-rounded { border: 1px solid rgba(148, 163, 184, .25); border-radius: 1rem; background: #fff; box-shadow: 0 15px 40px rgba(15, 23, 42, .08); }
     .section-title { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; color: #64748b; font-weight: 600; }
     .form-text { color: #64748b !important; }
+    .notif-badge { min-width: 1.35rem; height: 1.35rem; display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; line-height: 1; padding: 0 .35rem; }
   </style>
 </head>
 <body>
@@ -24,12 +25,15 @@
       { label: 'Produk', href: '/dashboard' },
       { label: 'History Log', children: [
         { label: 'Log Produk', href: '/dashboard/log-produk' },
-        { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' }
+        { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' },
+        { label: 'Log Keranjang', href: '/dashboard/log-keranjang' }
       ] },
       { label: 'Rekap Pemesanan', href: '/dashboard/rekap-pemesanan' },
+      ...(currentUser?.role === 'owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []),
     ];
     const dropdownLinks=[
       ...(currentUser?.role === 'admin' ? [{ label: 'Kelola Akun', href: '/register' }] : []),
+      ...(['admin', 'owner'].includes(currentUser?.role) ? [{ label: 'Kelola Pegawai', href: '/dashboard/pegawai' }] : []),
       { label: 'Pengaturan Akun', href: '/dashboard/settings' }
     ];
     const isActive=(href='')=> currentPath?.startsWith(href);
@@ -60,8 +64,11 @@
               </li>
             <% } else { %>
               <li class="nav-item">
-                <a class="nav-link <%= isActive(item.href)?'active':'' %>" href="<%= item.href %>">
-                  <%= item.label %>
+                <a class="nav-link <%= isActive(item.href)?'active':'' %> d-inline-flex align-items-center gap-2" href="<%= item.href %>">
+                  <span><%= item.label %></span>
+                  <% if (item.href === '/dashboard/permintaan-perubahan' && pendingOrderChangeRequestCount > 0) { %>
+                    <span class="badge rounded-pill text-bg-danger notif-badge"><%= pendingOrderChangeRequestCount %></span>
+                  <% } %>
                 </a>
               </li>
             <% } %>
@@ -69,8 +76,8 @@
         </ul>
         <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
           <li class="nav-item dropdown">
-            <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
-              <%= currentUser?.full_name || 'Menu' %>
+            <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+              <span><%= currentUser?.full_name || 'Menu' %></span>
             </a>
             <ul class="dropdown-menu dropdown-menu-end">
               <% dropdownLinks.forEach(d=>{ %>

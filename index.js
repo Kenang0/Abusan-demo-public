@@ -10,7 +10,7 @@ import registerRouter from "./routes/register.js";
 import authRoutes from "./routes/authRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import produkRoutes from "./routes/dashControllerProdukt.js";
-import { bindUserToLocals } from "./middleware/auth.js";
+import { bindUserToLocals, enforceActiveSession } from "./middleware/auth.js";
 import { restoreSessionFromRememberMe } from "./middleware/rememberMe.js";
 
 dotenv.config({ override: true });
@@ -45,6 +45,7 @@ app.use(
 );
 
 app.use(restoreSessionFromRememberMe);
+app.use(enforceActiveSession);
 
 // inject user ke setiap view
 app.use(bindUserToLocals);

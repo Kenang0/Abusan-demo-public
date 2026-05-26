@@ -4,7 +4,10 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import { fetchProductLogs } from '../services/productLogs.js';
 import { fetchOrderLogs } from '../services/orderLogs.js';
+import { calculateDraftChanges } from '../services/orderDraftLogs.js';
+import { listDraftRequests } from '../services/orderDraftRequests.js';
 import { getOrderRecap, getHourlySummaryRange, updateOrderWithItems, deleteOrder } from '../services/orderReports.js';
+import { createOrderDeleteRequest, createOrderUpdateRequest } from '../services/orderChangeRequests.js';
 
 const DEFAULT_RECAP_PATH = '/dashboard/rekap-pemesanan';
 
@@ -36,6 +39,28 @@ const orderLogActionMeta = {
   delete: { label: 'Order dihapus', badgeClass: 'bg-danger-subtle text-danger' }
 };
 
+const draftLogActionMeta = {
+  request_edit_pending: { label: 'Permintaan perubahan dibuat', badgeClass: 'bg-warning-subtle text-warning' },
+  request_cancel_pending: { label: 'Permintaan pembatalan dibuat', badgeClass: 'bg-warning-subtle text-warning' },
+  allow_cashier_edit: { label: 'Akses edit diberikan', badgeClass: 'bg-primary-subtle text-primary' },
+  owner_updated_draft: { label: 'Owner mengedit pesanan', badgeClass: 'bg-info-subtle text-info' },
+  cashier_completed_edit: { label: 'Kasir menyelesaikan edit', badgeClass: 'bg-success-subtle text-success' },
+  approved_cancel: { label: 'Pembatalan disetujui', badgeClass: 'bg-danger-subtle text-danger' },
+  rejected: { label: 'Permintaan ditolak', badgeClass: 'bg-danger-subtle text-danger' },
+  completed: { label: 'Permintaan selesai', badgeClass: 'bg-success-subtle text-success' }
+};
+
+const draftLogParticipantMeta = {
+  request_edit_pending: { actorLabel: 'Diminta oleh', targetLabel: null },
+  request_cancel_pending: { actorLabel: 'Diminta oleh', targetLabel: null },
+  allow_cashier_edit: { actorLabel: 'Izin diberikan oleh', targetLabel: 'Untuk kasir' },
+  owner_updated_draft: { actorLabel: 'Diubah oleh', targetLabel: 'Permintaan dari' },
+  cashier_completed_edit: { actorLabel: 'Diedit oleh', targetLabel: null },
+  approved_cancel: { actorLabel: 'Disetujui oleh', targetLabel: 'Permintaan dari' },
+  rejected: { actorLabel: 'Ditolak oleh', targetLabel: 'Permintaan dari' },
+  completed: { actorLabel: 'Diselesaikan oleh', targetLabel: null }
+};
+
 const changeTypeBadges = {
   added: { label: 'Ditambahkan', className: 'bg-success-subtle text-success' },
   removed: { label: 'Dihapus', className: 'bg-danger-subtle text-danger' },
@@ -47,6 +72,11 @@ const changeTypeBadges = {
 const buildOrderCode = (id) => {
   if (!Number.isInteger(id) || id <= 0) return null;
   return `ORD-${String(id).padStart(5, '0')}`;
+};
+
+const buildDraftCode = (id) => {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return `PSN-${String(id).padStart(5, '0')}`;
 };
 
 const toDateInputValue = (date) => {
@@ -92,6 +122,45 @@ const formatDateTimeLabel = (value) => {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: LOCAL_TZ });
+};
+
+const LOG_LIMIT_OPTIONS = [10, 25, 50, 100, 200, 'all'];
+
+const parseLogLimit = (value) => {
+  if (String(value || '').toLowerCase() === 'all') return 'all';
+  const parsed = Number.parseInt(String(value || ''), 10);
+  return LOG_LIMIT_OPTIONS.includes(parsed) ? parsed : 25;
+};
+
+const endOfDayExclusive = (date) => {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+};
+
+const buildLogFilters = (query = {}) => {
+  const startDate = parseDateInput(query.start);
+  const endDate = parseDateInput(query.end);
+  return {
+    limit: parseLogLimit(query.limit),
+    startDate,
+    endDate,
+    endDateExclusive: endOfDayExclusive(endDate),
+    startInput: startDate ? toDateInputValue(startDate) : '',
+    endInput: endDate ? toDateInputValue(endDate) : '',
+  };
+};
+
+const buildLogRangeLabel = (filters) => {
+  if (filters.startDate && filters.endDate) {
+    return formatDateRangeLabel(filters.startDate, filters.endDate);
+  }
+  if (filters.startDate) {
+    return `Mulai ${formatDateLabel(filters.startDate)}`;
+  }
+  if (filters.endDate) {
+    return `Sampai ${formatDateLabel(filters.endDate)}`;
+  }
+  return 'Semua tanggal';
 };
 
 const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -165,10 +234,42 @@ const buildOrderSnapshotSummary = (snapshot) => {
   const totalDisplay = snapshot.total === null || snapshot.total === undefined
     ? 'Tidak ada'
     : (formatCurrency(snapshot.total) || String(snapshot.total));
+  const paymentMethod = String(snapshot.paymentMethod || '').trim().toLowerCase();
+  const shouldShowCashFields = paymentMethod.includes('tunai')
+    || paymentMethod.includes('cash')
+    || snapshot.cashReceived !== null && snapshot.cashReceived !== undefined
+    || snapshot.cashChange !== null && snapshot.cashChange !== undefined;
+  summary.push({ label: 'Total Pembayaran', value: totalDisplay });
+  summary.push({ label: 'Metode Pembayaran', value: snapshot.paymentMethod || 'Tidak ada' });
+  if (shouldShowCashFields) {
+    summary.push({ label: 'Uang Diterima', value: snapshot.cashReceived === null || snapshot.cashReceived === undefined ? 'Tidak ada' : (formatCurrency(snapshot.cashReceived) || String(snapshot.cashReceived)) });
+    summary.push({ label: 'Kembalian', value: snapshot.cashChange === null || snapshot.cashChange === undefined ? 'Tidak ada' : (formatCurrency(snapshot.cashChange) || String(snapshot.cashChange)) });
+  }
+  summary.push({ label: 'Catatan', value: snapshot.note ? snapshot.note : 'Tidak ada' });
+  summary.push({ label: 'Tanggal Order', value: snapshot.createdAt ? formatDateTimeLabel(snapshot.createdAt) : 'Tidak ada' });
+  const itemsSummary = Array.isArray(snapshot.items) && snapshot.items.length
+    ? snapshot.items
+        .map((item) => {
+          const subtotal = formatCurrency(item.subtotal) || String(item.subtotal ?? 'Tidak ada');
+          return `${item.productName || 'Item'} x${item.quantity} (${subtotal})`;
+        })
+        .join(', ')
+    : 'Tidak ada';
+  summary.push({ label: 'Rincian Produk', value: itemsSummary });
+  summary.push({ label: 'Jumlah Item', value: snapshot.itemCount ?? (Array.isArray(snapshot.items) ? snapshot.items.reduce((acc, item) => acc + Number(item.quantity ?? 0), 0) : 0) });
+  return summary;
+};
+
+const buildDraftSnapshotSummary = (snapshot) => {
+  if (!snapshot) return [];
+  const summary = [];
+  summary.push({ label: 'Status Pesanan', value: snapshot.status || 'Tidak ada' });
+  const totalDisplay = snapshot.total === null || snapshot.total === undefined
+    ? 'Tidak ada'
+    : (formatCurrency(snapshot.total) || String(snapshot.total));
   summary.push({ label: 'Total Pembayaran', value: totalDisplay });
   summary.push({ label: 'Metode Pembayaran', value: snapshot.paymentMethod || 'Tidak ada' });
   summary.push({ label: 'Catatan', value: snapshot.note ? snapshot.note : 'Tidak ada' });
-  summary.push({ label: 'Tanggal Order', value: snapshot.createdAt ? formatDateTimeLabel(snapshot.createdAt) : 'Tidak ada' });
   const itemsSummary = Array.isArray(snapshot.items) && snapshot.items.length
     ? snapshot.items
         .map((item) => {
@@ -309,8 +410,13 @@ export const index = async (req, res) => {
 };
 
 export const productLogs = async (req, res) => {
+  const filters = buildLogFilters(req.query);
   try {
-    const rows = await fetchProductLogs(200);
+    const rows = await fetchProductLogs({
+      limit: filters.limit,
+      startDate: filters.startDate,
+      endDate: filters.endDateExclusive
+    });
     const logs = rows.map(row => {
       const payload = row.payload || {};
       const name = row.product_name || payload.name || 'Produk tanpa nama';
@@ -338,6 +444,14 @@ export const productLogs = async (req, res) => {
     res.render('log-produk', {
       pageTitle: 'Log Produk',
       logs,
+      filters: {
+        limit: filters.limit,
+        start: filters.startInput,
+        end: filters.endInput
+      },
+      rangeLabel: buildLogRangeLabel(filters),
+      shownCount: logs.length,
+      limitOptions: LOG_LIMIT_OPTIONS,
       currentPath: req.originalUrl
     });
   } catch (err) {
@@ -346,14 +460,27 @@ export const productLogs = async (req, res) => {
       pageTitle: 'Log Produk',
       logs: [],
       error: 'Log produk belum dapat dimuat.',
+      filters: {
+        limit: filters.limit,
+        start: filters.startInput,
+        end: filters.endInput
+      },
+      rangeLabel: buildLogRangeLabel(filters),
+      shownCount: 0,
+      limitOptions: LOG_LIMIT_OPTIONS,
       currentPath: req.originalUrl
     });
   }
 };
 
 export const orderLogs = async (req, res) => {
+  const filters = buildLogFilters(req.query);
   try {
-    const entries = await fetchOrderLogs(200);
+    const entries = await fetchOrderLogs({
+      limit: filters.limit,
+      startDate: filters.startDate,
+      endDate: filters.endDateExclusive
+    });
     const logs = entries.map((entry) => {
       const actionMeta = orderLogActionMeta[entry.action] || { label: entry.action, badgeClass: 'bg-secondary-subtle text-secondary' };
       const actorName = entry.actorName || entry.actorEmail || 'Sistem';
@@ -409,6 +536,14 @@ export const orderLogs = async (req, res) => {
     res.render('log-pemesanan', {
       pageTitle: 'Log Pemesanan',
       logs,
+      filters: {
+        limit: filters.limit,
+        start: filters.startInput,
+        end: filters.endInput
+      },
+      rangeLabel: buildLogRangeLabel(filters),
+      shownCount: logs.length,
+      limitOptions: LOG_LIMIT_OPTIONS,
       currentPath: req.originalUrl
     });
   } catch (err) {
@@ -417,6 +552,117 @@ export const orderLogs = async (req, res) => {
       pageTitle: 'Log Pemesanan',
       logs: [],
       error: 'Log pemesanan belum dapat dimuat.',
+      filters: {
+        limit: filters.limit,
+        start: filters.startInput,
+        end: filters.endInput
+      },
+      rangeLabel: buildLogRangeLabel(filters),
+      shownCount: 0,
+      limitOptions: LOG_LIMIT_OPTIONS,
+      currentPath: req.originalUrl
+    });
+  }
+};
+
+export const draftLogs = async (req, res) => {
+  const filters = buildLogFilters(req.query);
+  try {
+    const entries = await listDraftRequests('all', {
+      limit: filters.limit,
+      startDate: filters.startDate,
+      endDate: filters.endDateExclusive
+    });
+    const logs = entries.map((entry) => {
+      const actionKey = entry.ownerAction
+        || (entry.status === 'pending' ? `request_${entry.requestType}_pending` : entry.status);
+      const actionMeta = draftLogActionMeta[actionKey] || { label: actionKey, badgeClass: 'bg-secondary-subtle text-secondary' };
+      const participantMeta = draftLogParticipantMeta[actionKey] || { actorLabel: 'Oleh', targetLabel: 'Terkait' };
+      const beforeSnapshot = entry.beforeSnapshot || null;
+      const afterSnapshot = entry.afterSnapshot || null;
+      const rawChanges = calculateDraftChanges(beforeSnapshot, afterSnapshot);
+      const actorSource = ['owner_updated_draft', 'allow_cashier_edit', 'approved_cancel', 'rejected'].includes(entry.ownerAction)
+        ? (entry.handledBy || entry.requestedBy)
+        : entry.requestedBy;
+      const actorName = actorSource?.name || actorSource?.email || 'Sistem';
+      const actorEmail = actorSource?.email || null;
+      const targetSource = entry.ownerAction === 'allow_cashier_edit'
+        ? entry.requestedBy
+        : (entry.ownerAction === 'owner_updated_draft' || entry.ownerAction === 'approved_cancel' || entry.ownerAction === 'rejected'
+          ? entry.requestedBy
+          : null);
+      const targetName = targetSource?.name || targetSource?.email || null;
+      const changes = rawChanges.map((change) => {
+        const type = change.type || (String(change.field || '').startsWith('item:') ? 'item' : 'field');
+        const changeType = change.changeType || 'updated';
+        const label = change.label || change.field || 'Perubahan';
+        const badge = changeTypeBadges[changeType] || null;
+        const beforeDisplay = changeType === 'added' || changeType === 'created'
+          ? 'Tidak ada'
+          : formatChangeValue({ ...change, type }, change.before);
+        const afterDisplay = changeType === 'removed' || changeType === 'deleted'
+          ? 'Tidak ada'
+          : formatChangeValue({ ...change, type }, change.after);
+        return {
+          field: change.field,
+          label,
+          type,
+          changeType,
+          badge,
+          beforeDisplay,
+          afterDisplay
+        };
+      });
+
+        return {
+          id: entry.id,
+          draftId: entry.draftId,
+          draftCode: buildDraftCode(entry.draftId) || `PSN #${entry.draftId}`,
+          requestId: entry.id,
+          action: actionKey,
+          badgeText: actionMeta.label,
+          badgeClass: actionMeta.badgeClass,
+          actorName,
+          actorEmail,
+          actorLabel: participantMeta.actorLabel,
+          targetName,
+          targetEmail: targetSource?.email || null,
+          targetLabel: targetName ? participantMeta.targetLabel : null,
+          note: entry.rejectionReason || entry.reason || '',
+          createdAtLabel: formatDateTimeLabel(entry.completedAt || entry.handledAt || entry.createdAt),
+          beforeSummary: buildDraftSnapshotSummary(beforeSnapshot),
+          afterSummary: buildDraftSnapshotSummary(afterSnapshot),
+          changes,
+        };
+      });
+
+    res.render('log-keranjang', {
+      pageTitle: 'Log Keranjang',
+      logs,
+      filters: {
+        limit: filters.limit,
+        start: filters.startInput,
+        end: filters.endInput
+      },
+      rangeLabel: buildLogRangeLabel(filters),
+      shownCount: logs.length,
+      limitOptions: LOG_LIMIT_OPTIONS,
+      currentPath: req.originalUrl
+    });
+  } catch (err) {
+    console.error(err);
+    res.render('log-keranjang', {
+      pageTitle: 'Log Keranjang',
+      logs: [],
+      error: 'Log keranjang belum dapat dimuat.',
+      filters: {
+        limit: filters.limit,
+        start: filters.startInput,
+        end: filters.endInput
+      },
+      rangeLabel: buildLogRangeLabel(filters),
+      shownCount: 0,
+      limitOptions: LOG_LIMIT_OPTIONS,
       currentPath: req.originalUrl
     });
   }
@@ -447,6 +693,8 @@ export const orderRecap = async (req, res) => {
         code,
         total: order.total,
         paymentMethod: order.paymentMethod,
+        cashReceived: Number.isFinite(Number(order.metadata?.cash_received)) ? Number(order.metadata.cash_received) : null,
+        cashChange: Number.isFinite(Number(order.metadata?.cash_change)) ? Number(order.metadata.cash_change) : null,
         note: order.note || '',
         createdAt: createdAtInput,
         items,
@@ -459,6 +707,7 @@ export const orderRecap = async (req, res) => {
         id: order.id,
         code,
         paymentMethod: order.paymentMethod,
+        metadata: order.metadata || {},
         total: order.total,
         createdAt,
         createdAtLabel: formatDateTimeLabel(createdAt),
@@ -785,15 +1034,34 @@ export const updateOrderEntry = async (req, res) => {
   } = req.body;
 
   try {
-    await updateOrderWithItems({
-      id: req.params.id,
-      metodePembayaran,
-      note,
-      createdAt,
-      items,
-      actor: req.session?.user || null
-    });
-    const redirectTarget = appendQueryParam(returnUrl, 'success', 'Order berhasil diperbarui.');
+    if (req.session?.user?.role === 'owner') {
+      await updateOrderWithItems({
+        id: req.params.id,
+        metodePembayaran,
+        note,
+        createdAt,
+        items,
+        cashReceived: req.body.cash_received,
+        cashChange: req.body.cash_change,
+        actor: req.session?.user || null
+      });
+    } else {
+      await createOrderUpdateRequest({
+        orderId: req.params.id,
+        metodePembayaran,
+        note,
+        createdAt,
+        items,
+        cashReceived: req.body.cash_received,
+        cashChange: req.body.cash_change,
+        actor: req.session?.user || null,
+        reason: req.body.request_reason || 'Perubahan order diajukan dari dashboard.'
+      });
+    }
+    const message = req.session?.user?.role === 'owner'
+      ? 'Order berhasil diperbarui.'
+      : 'Permintaan perubahan order berhasil dikirim.';
+    const redirectTarget = appendQueryParam(returnUrl, 'success', message);
     res.redirect(redirectTarget);
   } catch (err) {
     console.error('Gagal memperbarui order:', err);
@@ -807,8 +1075,19 @@ export const deleteOrderEntry = async (req, res) => {
   const returnUrl = normaliseReturnUrl(req.body.returnUrl);
 
   try {
-    await deleteOrder({ id: req.params.id, actor: req.session?.user || null });
-    const redirectTarget = appendQueryParam(returnUrl, 'success', 'Order berhasil dihapus.');
+    if (req.session?.user?.role === 'owner') {
+      await deleteOrder({ id: req.params.id, actor: req.session?.user || null });
+    } else {
+      await createOrderDeleteRequest({
+        orderId: req.params.id,
+        actor: req.session?.user || null,
+        reason: req.body.request_reason || 'Permintaan hapus order diajukan dari dashboard.'
+      });
+    }
+    const message = req.session?.user?.role === 'owner'
+      ? 'Order berhasil dihapus.'
+      : 'Permintaan hapus order berhasil dikirim.';
+    const redirectTarget = appendQueryParam(returnUrl, 'success', message);
     res.redirect(redirectTarget);
   } catch (err) {
     console.error('Gagal menghapus order:', err);

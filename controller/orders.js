@@ -22,9 +22,9 @@ export const createOrder = async (req, res) => {
     await client.query("BEGIN");
 
     const { rows } = await client.query(
-      `INSERT INTO orders (total, note, metode_pembayaran, metadata)
-       VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
-      [total, note, metode_pembayaran, { source: SAFE_SOURCE }]
+      `INSERT INTO orders (total, note, metode_pembayaran, metadata, created_by, status)
+       VALUES ($1, $2, $3, $4, $5, 'completed') RETURNING id, created_at`,
+      [total, note, metode_pembayaran, { source: SAFE_SOURCE }, req.session?.user?.id || null]
     );
     const { id: orderId, created_at: createdAt } = rows[0];
     const orderCode = `ORD-${String(orderId).padStart(5, "0")}`;
@@ -117,6 +117,7 @@ export const getRekapOrders = async (req, res) => {
   LEFT JOIN order_items oi ON oi.order_id = o.id
   LEFT JOIN products p ON p.id = oi.product_id
   WHERE ${where}
+    AND COALESCE(o.status, 'completed') <> 'deleted'
   GROUP BY o.id
   ORDER BY o.created_at DESC
 `;
@@ -139,7 +140,10 @@ export const getOrderReceipt = async (req, res) => {
          o.total,
          o.metode_pembayaran,
          o.note,
+         o.metadata,
+         o.created_by,
          o.created_at,
+         MAX(u.full_name) AS cashier_name,
          to_char(timezone('Asia/Jakarta', o.created_at), 'YYYY-MM-DD HH24:MI') AS created_wib,
          COALESCE(
            json_agg(
@@ -154,19 +158,25 @@ export const getOrderReceipt = async (req, res) => {
          ) AS items
        FROM orders o
        LEFT JOIN order_items oi ON oi.order_id = o.id
+       LEFT JOIN users u ON u.id = o.created_by
        WHERE o.id = $1
-       GROUP BY o.id`,
+         AND COALESCE(o.status, 'completed') <> 'deleted'
+       GROUP BY o.id, o.metadata, o.created_by`,
       [id]
     );
 
     if (!rows.length) return res.status(404).send("Order tidak ditemukan");
     const row = rows[0];
+    const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {};
     const order = {
       id: row.id,
       code: `ORD-${String(row.id).padStart(5, '0')}`,
       total: Number(row.total || 0),
       paymentMethod: row.metode_pembayaran || '-',
       note: row.note || '',
+      cashierName: row.cashier_name || metadata.cashier_name || '',
+      cashReceived: Number.isFinite(Number(metadata.cash_received)) ? Number(metadata.cash_received) : null,
+      cashChange: Number.isFinite(Number(metadata.cash_change)) ? Number(metadata.cash_change) : null,
       createdAtLabel: row.created_wib,
       items: Array.isArray(row.items) ? row.items : []
     };
@@ -199,7 +209,7 @@ export const getOrderReceipt = async (req, res) => {
 export const getLatestOrderReceipt = async (req, res) => {
   try {
     const { rows } = await pool.query(
-      "SELECT id FROM orders ORDER BY created_at DESC LIMIT 1"
+      "SELECT id FROM orders WHERE COALESCE(status, 'completed') <> 'deleted' ORDER BY created_at DESC LIMIT 1"
     );
     if (!rows.length) return res.status(404).send("Belum ada order");
 

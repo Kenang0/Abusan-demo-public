@@ -150,8 +150,10 @@ export const resolveRememberToken = async ({ token, userAgent, ip }) => {
             t.user_id,
             t.expires_at,
             u.full_name,
+            u.username,
             u.email,
-            u.role
+            u.role,
+            COALESCE(u.is_active, true) AS is_active
        FROM auth_tokens t
        JOIN users u ON u.id = t.user_id
       WHERE t.token_hash = $1
@@ -170,6 +172,11 @@ export const resolveRememberToken = async ({ token, userAgent, ip }) => {
     return null;
   }
 
+  if (!record.is_active) {
+    await pool.query('DELETE FROM auth_tokens WHERE id = $1', [record.token_id]);
+    return null;
+  }
+
   const rotated = await rotateRememberToken({
     recordId: record.token_id,
     userAgent,
@@ -184,6 +191,7 @@ export const resolveRememberToken = async ({ token, userAgent, ip }) => {
     user: {
       id: record.user_id,
       full_name: record.full_name,
+      username: record.username || null,
       email: record.email,
       role: record.role,
     },

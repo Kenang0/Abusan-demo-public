@@ -99,6 +99,17 @@
       gap: .4rem;
     }
 
+    .notif-badge {
+      min-width: 1.35rem;
+      height: 1.35rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: .72rem;
+      line-height: 1;
+      padding: 0 .35rem;
+    }
+
     .order-actions form {
       display: inline;
     }
@@ -217,10 +228,10 @@
 
 <body>
   <% const navLinks=[ { label: 'Produk' , href: '/dashboard' }, { label: 'History Log' , children: [ {
-    label: 'Log Produk' , href: '/dashboard/log-produk' }, { label: 'Log Pemesanan' , href: '/dashboard/log-pemesanan' }
-    ] }, { label: 'Rekap Pemesanan' , href: '/dashboard/rekap-pemesanan' }, ]; const dropdownLinks=[
-    ...(currentUser?.role==='admin' ? [{ label: 'Kelola Akun' , href: '/register' }] : []), { label: 'Pengaturan Akun' ,
-    href: '/dashboard/settings' } ]; const isActive=(href)=> currentPath?.startsWith(href);
+      label: 'Log Produk' , href: '/dashboard/log-produk' }, { label: 'Log Pemesanan' , href: '/dashboard/log-pemesanan' }, { label: 'Log Keranjang' , href: '/dashboard/log-keranjang' }
+      ] }, { label: 'Rekap Pemesanan' , href: '/dashboard/rekap-pemesanan' }, ...(currentUser?.role==='owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []), ]; const dropdownLinks=[
+    ...(currentUser?.role==='admin' ? [{ label: 'Kelola Akun' , href: '/register' }] : []), ...(['admin', 'owner'].includes(currentUser?.role) ? [{ label: 'Kelola Pegawai', href: '/dashboard/pegawai' }] : []), { label: 'Pengaturan Akun' ,
+      href: '/dashboard/settings' } ]; const isActive=(href)=> currentPath?.startsWith(href);
     const isGroupActive=(items=[])=> items.some(item=> isActive(item.href));
     const selectedPreset = filters?.preset || '7d';
     const startValue = filters?.start || '';
@@ -255,8 +266,11 @@
                 </li>
                 <% } else { %>
                   <li class="nav-item">
-                    <a class="nav-link <%= isActive(item.href)?'active':'' %>" href="<%= item.href %>">
-                      <%= item.label %>
+                    <a class="nav-link <%= isActive(item.href)?'active':'' %> d-inline-flex align-items-center gap-2" href="<%= item.href %>">
+                      <span><%= item.label %></span>
+                      <% if (item.href === '/dashboard/permintaan-perubahan' && pendingOrderChangeRequestCount > 0) { %>
+                        <span class="badge rounded-pill text-bg-danger notif-badge"><%= pendingOrderChangeRequestCount %></span>
+                      <% } %>
                     </a>
                   </li>
                   <% } %>
@@ -264,8 +278,8 @@
           </ul>
           <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
             <li class="nav-item dropdown">
-              <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">
-                <%= currentUser?.full_name || 'Menu' %>
+              <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-2" href="#" data-bs-toggle="dropdown">
+                <span><%= currentUser?.full_name || 'Menu' %></span>
               </a>
               <ul class="dropdown-menu dropdown-menu-end">
                 <% dropdownLinks.forEach(d=>{ %>
@@ -464,6 +478,7 @@
                         <th>Waktu</th>
                         <th>Metode Pembayaran</th>
                         <th>Ringkasan Item</th>
+                        <th>Pembayaran Tunai</th>
                         <th class="text-end">Total(Rp)</th>
                         <th class="text-end">Aksi</th>
                       </tr>
@@ -495,26 +510,36 @@
                                 </div>
                                 <% } %>
                             </td>
+                            <td style="min-width: 180px;">
+                              <% if (order.paymentMethod === 'Tunai') { %>
+                                <div class="small text-secondary">Uang Diterima</div>
+                                <div class="fw-semibold">Rp <%= new Intl.NumberFormat('id-ID').format(Number(order.metadata?.cash_received || 0)) %></div>
+                                <div class="small text-secondary mt-1">Kembalian</div>
+                                <div class="fw-semibold text-success">Rp <%= new Intl.NumberFormat('id-ID').format(Number(order.metadata?.cash_change || 0)) %></div>
+                              <% } else { %>
+                                <span class="text-secondary small">-</span>
+                              <% } %>
+                            </td>
                             <td class="text-end">Rp<%= new Intl.NumberFormat('id-ID').format(order.total) %>
                             </td>
                             <td class="text-end order-actions">
                               <button type="button" class="btn btn-sm btn-outline-primary btn-icon"
                                 data-bs-toggle="modal" data-bs-target="#editOrderModal"
                                 data-order="<%= order.editData %>">
-                                Edit
+                                <%= currentUser?.role === 'owner' ? 'Edit' : 'Ajukan Edit' %>
                               </button>
                               <form action="/dashboard/rekap-pemesanan/<%= order.id %>/delete" method="post"
                                 class="d-inline">
                                 <input type="hidden" name="returnUrl" value="<%= returnUrl %>">
                                 <button type="submit" class="btn btn-sm btn-outline-danger"
-                                  onclick="return confirm('Hapus order <%= order.code %>?');">Hapus</button>
+                                  onclick="return confirm('<%= currentUser?.role === 'owner' ? 'Hapus' : 'Ajukan hapus' %> order <%= order.code %>?');"><%= currentUser?.role === 'owner' ? 'Hapus' : 'Ajukan Hapus' %></button>
                               </form>
                             </td>
                           </tr>
                           <% }) %>
                             <% } else { %>
                               <tr>
-                                <td colspan="7" class="text-center text-secondary py-5">
+                                <td colspan="8" class="text-center text-secondary py-5">
                                   Belum ada data pemesanan untuk periode yang dipilih.
                                 </td>
                               </tr>
@@ -530,7 +555,7 @@
         <div class="modal-content">
           <form method="post" id="edit-order-form">
             <div class="modal-header">
-              <h1 class="modal-title fs-5" id="editOrderModalLabel">Edit Order</h1>
+              <h1 class="modal-title fs-5" id="editOrderModalLabel"><%= currentUser?.role === 'owner' ? 'Edit Order' : 'Ajukan Perubahan Order' %></h1>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body">
@@ -563,6 +588,14 @@
                   <textarea class="form-control" id="edit-note" name="note" rows="2"
                     placeholder="Catatan internal"></textarea>
                 </div>
+                <div class="col-md-6">
+                  <label class="form-label small text-secondary" for="edit-cash-received">Uang Diterima</label>
+                  <input type="number" class="form-control" id="edit-cash-received" name="cash_received" min="0" placeholder="Kosongkan jika tidak digunakan">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label small text-secondary" for="edit-cash-change">Kembalian</label>
+                  <input type="number" class="form-control" id="edit-cash-change" name="cash_change" min="0" placeholder="Kosongkan jika tidak digunakan">
+                </div>
               </div>
 
               <div>
@@ -577,7 +610,7 @@
               <div class="fw-semibold">Total Pembayaran: <span id="edit-total-label">Rp 0</span></div>
               <div>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+                <button type="submit" class="btn btn-primary"><%= currentUser?.role === 'owner' ? 'Simpan Perubahan' : 'Kirim Permintaan' %></button>
               </div>
             </div>
           </form>
@@ -761,6 +794,8 @@
             document.getElementById('edit-code').value = data.code || '';
             document.getElementById('edit-created').value = data.createdAt || '';
             document.getElementById('edit-note').value = data.note || '';
+            document.getElementById('edit-cash-received').value = data.cashReceived ?? '';
+            document.getElementById('edit-cash-change').value = data.cashChange ?? '';
 
             const paymentField = document.getElementById('edit-payment');
             const paymentValue = data.paymentMethod || '';
@@ -776,6 +811,18 @@
             } else {
               paymentField.selectedIndex = 0;
             }
+
+            const toggleCashFields = () => {
+              const isCash = paymentField.value === 'Tunai';
+              document.getElementById('edit-cash-received').closest('.col-md-6')?.classList.toggle('d-none', !isCash);
+              document.getElementById('edit-cash-change').closest('.col-md-6')?.classList.toggle('d-none', !isCash);
+              if (!isCash) {
+                document.getElementById('edit-cash-received').value = '';
+                document.getElementById('edit-cash-change').value = '';
+              }
+            };
+            paymentField.onchange = toggleCashFields;
+            toggleCashFields();
 
             rebuildItems(Array.isArray(data.items) ? data.items : []);
           } catch (err) {

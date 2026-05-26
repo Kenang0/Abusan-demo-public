@@ -2,39 +2,59 @@ import express from "express";
 import { getProductsPage } from "../controller/products.js";
 import { createOrder, getRekapOrders, getOrderReceipt, getLatestOrderReceipt } from "../controller/orders.js";
 import { getAnalytics, getPaymentBreakdown } from "../controller/analytics.js";
+import { ensureRoles } from "../middleware/auth.js";
+import { redirectToActiveDraft } from "../middleware/activeDraft.js";
+import {
+  abandonDraft,
+  checkoutCurrentDraft,
+  createDraftFromCurrentCart,
+  getCartPage,
+  getCurrentDraft,
+  saveDraftMeta,
+  submitDraftCancelRequest,
+  submitDraftEditRequest,
+  upsertDraftItem
+} from "../controller/drafts.js";
 
 const router = express.Router();
 
-router.get("/", getProductsPage);
-router.post("/api/orders", createOrder);
+const ensureEmployeePage = ensureRoles(['kasir', 'admin', 'owner'], {
+  loginPath: '/login/pegawai'
+});
 
-// halaman rekap (render EJS kosong, nanti isi pakai fetch)
-router.get("/rekap", (req, res) => {
+const ensureEmployeeApi = ensureRoles(['kasir', 'admin', 'owner'], {
+  loginPath: '/login/pegawai',
+  api: true
+});
+
+router.post("/api/orders", ensureEmployeeApi, createOrder);
+
+router.get("/", ensureEmployeePage, redirectToActiveDraft, getProductsPage);
+
+router.get("/cart", ensureEmployeePage, getCartPage);
+router.get("/api/draft/current", ensureEmployeeApi, getCurrentDraft);
+router.post("/api/draft/ensure", ensureEmployeeApi, createDraftFromCurrentCart);
+router.post("/api/draft/item", ensureEmployeeApi, upsertDraftItem);
+router.patch("/api/draft/meta", ensureEmployeeApi, saveDraftMeta);
+router.post("/api/draft/request-edit", ensureEmployeeApi, submitDraftEditRequest);
+router.post("/api/draft/request-cancel", ensureEmployeeApi, submitDraftCancelRequest);
+router.post("/api/draft/checkout", ensureEmployeeApi, checkoutCurrentDraft);
+router.post("/api/draft/abandon", ensureEmployeeApi, abandonDraft);
+
+router.get("/rekap", ensureEmployeePage, redirectToActiveDraft, (req, res) => {
   res.render("rekap");
 });
 
-// data rekap (JSON untuk fetch)
-router.get("/api/orders/rekap", getRekapOrders);
+router.get("/api/orders/rekap", ensureEmployeeApi, getRekapOrders);
 
-// halaman analytics
-router.get("/analytics", (req, res) => {
+router.get("/analytics", ensureEmployeePage, redirectToActiveDraft, (req, res) => {
   res.render("analytics");
 });
 
-// data analytics (JSON buat fetch)
-router.get("/api/orders/analytics", getAnalytics);
-router.get("/api/orders/analytics/payments", getPaymentBreakdown);
+router.get("/api/orders/analytics", ensureEmployeeApi, getAnalytics);
+router.get("/api/orders/analytics/payments", ensureEmployeeApi, getPaymentBreakdown);
 
-// halaman struk (print-friendly) untuk RawBT / print service
-router.get("/receipt/:id", getOrderReceipt);
-
-// receipt terbaru (tanpa perlu ID) – pakai data asli
-router.get("/receipt/latest", getLatestOrderReceipt);
-
-
+router.get("/receipt/:id", ensureEmployeePage, getOrderReceipt);
+router.get("/receipt/latest", ensureEmployeePage, getLatestOrderReceipt);
 
 export default router;
-
-
-
-

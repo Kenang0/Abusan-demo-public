@@ -24,6 +24,8 @@ async function ensureTable() {
 const FIELD_DEFINITIONS = [
   { key: 'total', label: 'Total Pembayaran' },
   { key: 'paymentMethod', label: 'Metode Pembayaran' },
+  { key: 'cashReceived', label: 'Uang Diterima' },
+  { key: 'cashChange', label: 'Kembalian' },
   { key: 'note', label: 'Catatan' },
   { key: 'createdAt', label: 'Tanggal Order' }
 ];
@@ -38,6 +40,8 @@ const normaliseFieldValue = (field, value) => {
   if (value === null || value === undefined) return null;
   switch (field) {
     case 'total':
+    case 'cashReceived':
+    case 'cashChange':
       return toNumber(value);
     case 'createdAt': {
       const date = value instanceof Date ? value : new Date(value);
@@ -241,15 +245,37 @@ export async function recordOrderLog({ action, orderId, actor, before, after, ch
   );
 }
 
-export async function fetchOrderLogs(limit = 200) {
+export async function fetchOrderLogs(options = 200) {
   await ensureTable();
-  const safeLimit = Number.isInteger(limit) && limit > 0 ? limit : 200;
+  const config = typeof options === 'number' ? { limit: options } : (options || {});
+  const unlimited = String(config.limit || '').toLowerCase() === 'all';
+  const safeLimit = Number.isInteger(config.limit) && config.limit > 0 ? config.limit : 200;
+  const params = [];
+  const where = [];
+
+  if (config.startDate instanceof Date && !Number.isNaN(config.startDate.getTime())) {
+    params.push(config.startDate);
+    where.push(`created_at >= $${params.length}`);
+  }
+
+  if (config.endDate instanceof Date && !Number.isNaN(config.endDate.getTime())) {
+    params.push(config.endDate);
+    where.push(`created_at < $${params.length}`);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const limitSql = unlimited ? '' : `LIMIT $${params.length + 1}`;
+  if (!unlimited) {
+    params.push(safeLimit);
+  }
+
   const { rows } = await pool.query(
     `SELECT id, action, order_id, actor_id, actor_name, actor_email, before_data, after_data, change_summary, created_at
        FROM order_logs
+       ${whereSql}
        ORDER BY created_at DESC
-       LIMIT $1`,
-    [safeLimit]
+       ${limitSql}`,
+    params
   );
 
   return rows.map((row) => ({

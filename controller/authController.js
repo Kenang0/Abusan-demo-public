@@ -17,6 +17,7 @@ import {
   isTokenExpired,
   hasTokenBeenUsed
 } from '../services/passwordReset.js';
+import { getDefaultRedirectPath } from '../middleware/auth.js';
 
 const formatDateTime = (value) => {
   const date = value instanceof Date ? value : new Date(value);
@@ -25,6 +26,11 @@ const formatDateTime = (value) => {
 };
 
 const normaliseEmail = (value) => {
+  if (!value) return '';
+  return value.trim().toLowerCase();
+};
+
+const normaliseUsername = (value) => {
   if (!value) return '';
   return value.trim().toLowerCase();
 };
@@ -97,37 +103,148 @@ const buildResetViewModel = ({ token, record = null }) => {
 };
 
 export const showLogin = (req, res) => {
-  res.render('login', { data: { email: '' }, errors: [], success: null });
+  res.render('login', {
+    data: { email: '' },
+    errors: [],
+    success: null,
+    pageTitle: 'Login Dashboard',
+    heading: 'Login Dashboard',
+    subtitle: 'Masuk untuk akses dashboard.',
+    formAction: '/login',
+    credentialField: 'email',
+    credentialLabel: 'Email',
+    credentialType: 'email',
+    showForgotPassword: true,
+  });
 };
 
-export const handleLogin = async (req, res) => {
-  const { email, password } = req.body;
+export const showEmployeeLogin = (req, res) => {
+  res.render('login', {
+    data: { username: '' },
+    errors: [],
+    success: null,
+    pageTitle: 'Login Pegawai',
+    heading: 'Login Pegawai',
+    subtitle: 'Masuk untuk akses kasir, rekap, dan analytics.',
+    formAction: '/login/pegawai',
+    credentialField: 'username',
+    credentialLabel: 'Username',
+    credentialType: 'text',
+    showForgotPassword: false,
+  });
+};
+
+const buildLoginViewModel = ({
+  credentialField = 'email',
+  credentialValue = '',
+  errors = [],
+  pageTitle,
+  heading,
+  subtitle,
+  formAction,
+  credentialLabel,
+  credentialType,
+  showForgotPassword = true,
+}) => ({
+  data: { [credentialField]: credentialValue },
+  errors,
+  success: null,
+  pageTitle,
+  heading,
+  subtitle,
+  formAction,
+  credentialField,
+  credentialLabel,
+  credentialType,
+  showForgotPassword,
+});
+
+const handleScopedLogin = async (req, res, options) => {
+  const {
+    pageTitle,
+    heading,
+    subtitle,
+    formAction,
+    credentialField,
+    credentialLabel,
+    credentialType,
+    showForgotPassword,
+    lookupField,
+    allowedRoles,
+    successRedirect,
+    forbiddenMessage,
+  } = options;
+  const rawCredential = req.body?.[credentialField] || '';
+  const password = req.body?.password || '';
 
   const errors = [];
-  if (!email || !password) errors.push('Email & password wajib diisi.');
+  if (!rawCredential || !password) errors.push(`${credentialLabel} & password wajib diisi.`);
 
-  const viewData = { email };
+  const viewModel = buildLoginViewModel({
+    credentialField,
+    credentialValue: rawCredential,
+    errors: [],
+    pageTitle,
+    heading,
+    subtitle,
+    formAction,
+    credentialLabel,
+    credentialType,
+    showForgotPassword,
+  });
 
   if (errors.length) {
-    return res.render('login', { data: viewData, errors, success: null });
+    return res.render('login', {
+      ...viewModel,
+      errors,
+    });
   }
 
   try {
-    const normalisedEmail = normaliseEmail(email);
+    const credentialValue = lookupField === 'username'
+      ? normaliseUsername(rawCredential)
+      : normaliseEmail(rawCredential);
     const { rows } = await pool.query(
-      'SELECT id, full_name, email, password_hash, role FROM users WHERE email=$1 LIMIT 1',
-      [normalisedEmail]
+      lookupField === 'username'
+        ? 'SELECT id, full_name, username, email, password_hash, role, COALESCE(is_active, true) AS is_active FROM users WHERE lower(username) = $1 LIMIT 1'
+        : 'SELECT id, full_name, username, email, password_hash, role, COALESCE(is_active, true) AS is_active FROM users WHERE email = $1 LIMIT 1',
+      [credentialValue]
     );
     const user = rows[0];
     if (!user) {
-      return res.render('login', { data: viewData, errors: ['Email tidak terdaftar.'], success: null });
+      return res.render('login', {
+        ...viewModel,
+        errors: [`${credentialLabel} tidak terdaftar.`],
+      });
     }
     const ok = await bcrypt.compare(password, user.password_hash);
     if (!ok) {
-      return res.render('login', { data: viewData, errors: ['Password salah.'], success: null });
+      return res.render('login', {
+        ...viewModel,
+        errors: ['Password salah.'],
+      });
+    }
+    if (!user.is_active) {
+      return res.render('login', {
+        ...viewModel,
+        errors: ['Akun ini sedang dinonaktifkan. Hubungi owner atau admin.'],
+      });
     }
 
-    req.session.user = { id: user.id, full_name: user.full_name, email: user.email, role: user.role };
+    if (Array.isArray(allowedRoles) && allowedRoles.length && !allowedRoles.includes(user.role)) {
+      return res.render('login', {
+        ...viewModel,
+        errors: [forbiddenMessage || 'Akun ini tidak punya akses ke halaman tersebut.'],
+      });
+    }
+
+    req.session.user = {
+      id: user.id,
+      full_name: user.full_name,
+      username: user.username || null,
+      email: user.email,
+      role: user.role,
+    };
 
     try {
       // Always-on remember-me: rotate any existing token and issue a new one
@@ -146,14 +263,50 @@ export const handleLogin = async (req, res) => {
       try { clearRememberCookie(res); } catch (noop) {}
     }
 
-    return res.redirect('/dashboard');
+    return res.redirect(successRedirect || getDefaultRedirectPath(user));
   } catch (err) {
     console.error('Login error:', err);
-    return res.render('login', { data: viewData, errors: ['Terjadi kesalahan server.'], success: null });
+    return res.render('login', {
+      ...viewModel,
+      errors: ['Terjadi kesalahan server.'],
+    });
   }
 };
 
+export const handleLogin = async (req, res) => handleScopedLogin(req, res, {
+  pageTitle: 'Login Dashboard',
+  heading: 'Login Dashboard',
+  subtitle: 'Masuk untuk akses dashboard.',
+  formAction: '/login',
+  credentialField: 'email',
+  credentialLabel: 'Email',
+  credentialType: 'email',
+  showForgotPassword: true,
+  lookupField: 'email',
+  allowedRoles: ['admin', 'owner'],
+  successRedirect: '/dashboard',
+  forbiddenMessage: 'Akun ini tidak punya akses ke dashboard.',
+});
+
+export const handleEmployeeLogin = async (req, res) => handleScopedLogin(req, res, {
+  pageTitle: 'Login Pegawai',
+  heading: 'Login Pegawai',
+  subtitle: 'Masuk untuk akses kasir, rekap, dan analytics.',
+  formAction: '/login/pegawai',
+  credentialField: 'username',
+  credentialLabel: 'Username',
+  credentialType: 'text',
+  showForgotPassword: false,
+  lookupField: 'username',
+  allowedRoles: ['kasir', 'admin', 'owner'],
+  successRedirect: '/',
+  forbiddenMessage: 'Akun ini tidak punya akses ke area pegawai.',
+});
+
 export const handleLogout = async (req, res) => {
+  const userRole = req.session?.user?.role || null;
+  const redirectPath = userRole === 'kasir' ? '/login/pegawai' : '/login';
+
   try {
     const token = getRememberCookie(req);
     if (token) {
@@ -182,7 +335,7 @@ export const handleLogout = async (req, res) => {
   });
 
   res.clearCookie('sid');
-  return res.redirect('/login');
+  return res.redirect(redirectPath);
 };
 
 export const handleForgotPassword = async (req, res) => {
