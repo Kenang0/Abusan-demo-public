@@ -4,6 +4,7 @@ import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
 
 import webRoutes from "./routes/webRoutes.js";
 import registerRouter from "./routes/register.js";
@@ -12,6 +13,7 @@ import dashboardRoutes from "./routes/dashboardRoutes.js";
 import produkRoutes from "./routes/dashControllerProdukt.js";
 import { bindUserToLocals, enforceActiveSession } from "./middleware/auth.js";
 import { restoreSessionFromRememberMe } from "./middleware/rememberMe.js";
+import pool from "./db.js";
 
 dotenv.config({ override: true });
 
@@ -30,8 +32,15 @@ app.use(express.json());
 
 // session untuk auth
 const sessionSecret = process.env.SESSION_SECRET;
+const PgSession = connectPgSimple(session);
+
 app.use(
   session({
+    store: new PgSession({
+      pool,
+      tableName: "session",
+      createTableIfMissing: true,
+    }),
     name: "sid",
     secret: sessionSecret,
     resave: false,
