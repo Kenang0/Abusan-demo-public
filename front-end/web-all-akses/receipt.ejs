@@ -84,7 +84,7 @@
   <div class="toolbar no-print">
     <div class="inner">
       <button id="printBtn" class="btn btn-primary" type="button">Cetak</button>
-      <a class="btn" href="/">Kembali</a>
+      <a id="backBtn" class="btn" href="/">Kembali</a>
     </div>
   </div>
   <div class="wrap">
@@ -186,11 +186,23 @@
       var notified = false;
       var printStarted = false;
       var printBtn = document.getElementById('printBtn');
+      var backBtn = document.getElementById('backBtn');
       var PRINT_PREP_DELAY_MS = 2000;
       var PRINT_COOLDOWN_MS = 5000;
       // Izinkan auto-close hanya jika diminta eksplisit (autoclose=1 atau embed=1)
       var qs = new URLSearchParams(location.search || '');
       var allowAutoClose = (qs.get('autoclose') === '1') || (qs.get('embed') === '1');
+      var returnUrl = qs.get('from') === 'rekap' ? '/rekap' : '/';
+
+      if (backBtn) {
+        backBtn.setAttribute('href', returnUrl);
+        backBtn.addEventListener('click', function(event){
+          if (window.history.length > 1) {
+            event.preventDefault();
+            window.history.back();
+          }
+        });
+      }
 
       function setPrintingState(isPrinting){
         if (!printBtn) return;
