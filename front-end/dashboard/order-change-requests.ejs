@@ -37,6 +37,11 @@
     const isActive=(href='')=> currentPath?.startsWith(href);
     const isGroupActive=(items=[])=> items.some(item=> isActive(item.href));
     const formatMoney = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Number(value || 0))}`;
+    const formatDateTime = (value) => {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return '-';
+      return date.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Jakarta' });
+    };
   %>
   <nav class="navbar navbar-expand-lg navbar-main sticky-top">
     <div class="container">
@@ -114,7 +119,7 @@
               <div>
                 <span class="badge <%= request.requestType === 'cancel' ? 'text-bg-danger' : 'text-bg-warning' %>"><%= request.requestType === 'cancel' ? 'Pembatalan Pesanan' : 'Perubahan Pesanan' %></span>
                 <h2 class="h5 mt-2 mb-1">Pesanan #<%= request.draftId %></h2>
-                <p class="text-secondary mb-0 small">Diminta oleh <strong><%= request.requestedBy?.name || 'User' %></strong> pada <%= new Date(request.createdAt).toLocaleString('id-ID') %></p>
+                <p class="text-secondary mb-0 small">Diminta oleh <strong><%= request.requestedBy?.name || 'User' %></strong> pada <%= formatDateTime(request.createdAt) %></p>
               </div>
               <div class="text-lg-end">
                 <div class="small text-secondary">Status: <strong><%= request.status %></strong></div>
@@ -162,7 +167,7 @@
               <div>
                 <span class="badge <%= request.requestType === 'delete' ? 'text-bg-danger' : 'text-bg-primary' %>"><%= request.requestType === 'delete' ? 'Delete' : 'Edit' %></span>
                 <h2 class="h5 mt-2 mb-1"><%= request.beforeSnapshot?.code || ('Order #' + request.orderId) %></h2>
-                <p class="text-secondary mb-0 small">Diminta oleh <strong><%= request.requestedBy?.name || 'User' %></strong> pada <%= new Date(request.createdAt).toLocaleString('id-ID') %></p>
+                <p class="text-secondary mb-0 small">Diminta oleh <strong><%= request.requestedBy?.name || 'User' %></strong> pada <%= formatDateTime(request.createdAt) %></p>
               </div>
               <div class="text-lg-end">
                 <div class="small text-secondary">Status: <strong><%= request.status %></strong></div>
