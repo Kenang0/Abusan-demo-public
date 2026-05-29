@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Struk <%= order.code %></title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
+    <% const receiptPaperWidth = paper === '80' ? '80mm' : '58mm'; %>
     html, body{ margin:0; padding:0; }
     /* Gunakan px untuk stabilitas di Android WebView */
     body{ width: <%= paper === '80' ? '576px' : '384px' %>; margin: 0 auto; font: 12px/1.35 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#000; }
     .wrap{ padding: 8px 8px 2px; }
-    .logo{ display:block; margin: 0 auto 4px; max-width: 60%; height:auto; }
+    .logo{ display:block; margin: 0 auto 4px; width: 90px; max-width: 90px; height:auto; }
     .header-tight{ line-height: 1; }
     .center{ text-align: center; }
     .left{ text-align: left; }
@@ -48,23 +48,31 @@
     .cut-gap{ height: <%= (typeof tailFeedMm === 'number' ? tailFeedMm : 12) %>mm; }
 
     @media print {
-      @page { margin: 0; }
-      body { margin:0; width: auto !important; }
+      @page { size: <%= receiptPaperWidth %> auto; margin: 0; }
+      html, body { margin:0; width: <%= receiptPaperWidth %> !important; min-width: <%= receiptPaperWidth %> !important; max-width: <%= receiptPaperWidth %> !important; }
+      .wrap { width: <%= receiptPaperWidth %> !important; box-sizing: border-box; }
       /* Hindari flex saat print untuk stabilitas */
-      .receipt-row, .item { display: block !important; }
+      .receipt-row, .item, .item-sub, .meta-line { display: block !important; }
+      .meta-label { display:inline-block !important; width:28%; min-width:0 !important; vertical-align:top; }
+      .meta-value { display:inline-block !important; width:70%; text-align:right; vertical-align:top; }
       .name { display:inline-block !important; width:60%; }
       .qtyprice { display:inline-block !important; width:38%; text-align:right; }
-      .logo { max-width: 120px !important; max-height: 60px !important; }
+      .summary-box .value { display:inline-block !important; width:38%; flex:auto; }
+      .summary-box .label { display:inline-block !important; width:60%; }
+      .logo { width: 90px !important; max-width: 90px !important; max-height: 72px !important; }
       .no-print { display: none !important; }
     }
     .toolbar{ position: sticky; top:0; z-index: 10; background:#fff; border-bottom:1px solid #eee; }
-    .toolbar .inner{ max-width: <%= paper === '80' ? '576px' : '384px' %>; margin: 0 auto; padding:6px; }
+    .toolbar .inner{ max-width: <%= paper === '80' ? '576px' : '384px' %>; margin: 0 auto; padding:6px; display:flex; justify-content:center; gap:8px; }
+    .btn{ appearance:none; border:1px solid #aaa; border-radius:4px; background:#fff; color:#111; font: 12px/1.2 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; padding:6px 10px; text-decoration:none; display:inline-block; }
+    .btn-primary{ background:#0d6efd; border-color:#0d6efd; color:#fff; }
+    .btn:disabled{ opacity:.55; }
   </style>
   <% if (typeof plain !== 'undefined' && plain) { %>
   <style>
     /* Mode plain untuk diagnosis: tanpa logo dan layout sederhana */
     .logo { display:none !important; }
-    .receipt-row, .item { display:block !important; }
+    .receipt-row, .item, .item-sub, .meta-line { display:block !important; }
     .name { display:inline-block !important; width:60%; }
     .qtyprice { display:inline-block !important; width:38%; text-align:right; }
     .sep{ border-top:1px solid #000; }
@@ -73,14 +81,14 @@
 </head>
 <body>
   <div class="toolbar no-print">
-    <div class="inner d-flex justify-content-center gap-2">
-      <button class="btn btn-primary btn-sm" onclick="window.print()">Cetak</button>
-      <a class="btn btn-outline-secondary btn-sm" href="/">Kembali</a>
+    <div class="inner">
+      <button id="printBtn" class="btn btn-primary" type="button">Cetak</button>
+      <a class="btn" href="/">Kembali</a>
     </div>
   </div>
   <div class="wrap">
     <div class="center header-tight">
-      <img src="/img/logo_no_bg.png" alt="Logo" class="logo" />
+      <img src="/img/logo_receipt.png" alt="Logo" class="logo" width="90" height="71" decoding="sync" />
       <div class="bold"><%= shop.name %></div>
       <div class="xsmall">
         <%
@@ -175,9 +183,61 @@
     (function(){
       var auto = <%= JSON.stringify(!!auto) %>;
       var notified = false;
+      var printStarted = false;
+      var printBtn = document.getElementById('printBtn');
+      var PRINT_PREP_DELAY_MS = 2000;
+      var PRINT_COOLDOWN_MS = 5000;
       // Izinkan auto-close hanya jika diminta eksplisit (autoclose=1 atau embed=1)
       var qs = new URLSearchParams(location.search || '');
       var allowAutoClose = (qs.get('autoclose') === '1') || (qs.get('embed') === '1');
+
+      function setPrintingState(isPrinting){
+        if (!printBtn) return;
+        printBtn.disabled = !!isPrinting;
+        printBtn.textContent = isPrinting ? 'Mencetak...' : 'Cetak';
+      }
+
+      function releasePrintLock(){
+        window.setTimeout(function(){
+          printStarted = false;
+          setPrintingState(false);
+        }, PRINT_COOLDOWN_MS);
+      }
+
+      function safePrint(delayMs){
+        if (printStarted) return;
+        printStarted = true;
+        setPrintingState(true);
+        waitForImages().then(function(){
+          window.setTimeout(function(){
+            try {
+              window.print();
+            } catch(e) {
+              printStarted = false;
+              setPrintingState(false);
+            }
+          }, typeof delayMs === 'number' ? delayMs : PRINT_PREP_DELAY_MS);
+        }).catch(function(){
+          printStarted = false;
+          setPrintingState(false);
+        });
+      }
+
+      function waitForImages(){
+        var images = Array.prototype.slice.call(document.images || []);
+        if (!images.length) return Promise.resolve();
+        return Promise.all(images.map(function(img){
+          if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+          if (typeof img.decode === 'function') {
+            return img.decode().catch(function(){});
+          }
+          return new Promise(function(resolve){
+            img.addEventListener('load', resolve, { once:true });
+            img.addEventListener('error', resolve, { once:true });
+          });
+        }));
+      }
+
       function notify(reason){
         if (notified) return; notified = true;
         try {
@@ -198,14 +258,20 @@
       if (auto) {
         // Tunda sampai halaman benar-benar siap untuk menghindari crash di Android Print Service
         window.addEventListener('load', function(){
-          setTimeout(function(){ try { window.print(); } catch(e){} }, 800);
+          safePrint(PRINT_PREP_DELAY_MS);
+        });
+      }
+
+      if (printBtn) {
+        printBtn.addEventListener('click', function(){
+          safePrint(250);
         });
       }
 
       // Dialog print ditutup (sukses/batal) -> beri sinyal ke opener/parent
-      window.addEventListener('afterprint', function(){ notify('afterprint'); });
+      window.addEventListener('afterprint', function(){ releasePrintLock(); notify('afterprint'); });
       // Fallback hard timeout (2 menit) jika event tidak datang
-      setTimeout(function(){ notify('timeout'); }, 120000);
+      setTimeout(function(){ releasePrintLock(); notify('timeout'); }, 120000);
     })();
   </script>
 </body>
