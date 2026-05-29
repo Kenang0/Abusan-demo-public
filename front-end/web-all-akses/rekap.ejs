@@ -147,7 +147,7 @@
                     printBtn.textContent = 'Mencetak...';
                     var ts2 = Date.now();
                     var w = null;
-                    try { w = window.open('/receipt/' + o.id + '?paper=58&auto=1&autoclose=1&_=' + ts2, '_blank'); } catch(e){}
+                    try { w = window.open('/receipt/' + o.id + '?paper=58&auto=1&_=' + ts2, '_blank'); } catch(e){}
                     if (!w) {
                       window.__rekapPrintLocked = false;
                       printBtn.disabled = false;

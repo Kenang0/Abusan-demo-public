@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Struk <%= order.code %></title>
   <style>
-    <% const receiptPaperWidth = paper === '80' ? '80mm' : '58mm'; %>
+    <% const receiptWidthPx = paper === '80' ? '576px' : '384px'; %>
     html, body{ margin:0; padding:0; }
     /* Gunakan px untuk stabilitas di Android WebView */
-    body{ width: <%= paper === '80' ? '576px' : '384px' %>; margin: 0 auto; font: 12px/1.35 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#000; }
+    body{ width: <%= receiptWidthPx %>; margin: 0 auto; font: 12px/1.35 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color:#000; }
     .wrap{ padding: 8px 8px 2px; }
     .logo{ display:block; margin: 0 auto 4px; width: 90px; max-width: 90px; height:auto; }
     .header-tight{ line-height: 1; }
@@ -48,9 +48,10 @@
     .cut-gap{ height: <%= (typeof tailFeedMm === 'number' ? tailFeedMm : 12) %>mm; }
 
     @media print {
-      @page { size: <%= receiptPaperWidth %> auto; margin: 0; }
-      html, body { margin:0; width: <%= receiptPaperWidth %> !important; min-width: <%= receiptPaperWidth %> !important; max-width: <%= receiptPaperWidth %> !important; }
-      .wrap { width: <%= receiptPaperWidth %> !important; box-sizing: border-box; }
+      @page { margin: 0; }
+      html { margin:0 !important; padding:0 !important; }
+      body { margin:0 auto !important; width:<%= receiptWidthPx %> !important; max-width:100% !important; }
+      .wrap { width:100% !important; box-sizing: border-box; }
       /* Hindari flex saat print untuk stabilitas */
       .receipt-row, .item, .item-sub, .meta-line { display: block !important; }
       .meta-label { display:inline-block !important; width:28%; min-width:0 !important; vertical-align:top; }
@@ -63,7 +64,7 @@
       .no-print { display: none !important; }
     }
     .toolbar{ position: sticky; top:0; z-index: 10; background:#fff; border-bottom:1px solid #eee; }
-    .toolbar .inner{ max-width: <%= paper === '80' ? '576px' : '384px' %>; margin: 0 auto; padding:6px; display:flex; justify-content:center; gap:8px; }
+    .toolbar .inner{ max-width: <%= receiptWidthPx %>; margin: 0 auto; padding:6px; display:flex; justify-content:center; gap:8px; }
     .btn{ appearance:none; border:1px solid #aaa; border-radius:4px; background:#fff; color:#111; font: 12px/1.2 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; padding:6px 10px; text-decoration:none; display:inline-block; }
     .btn-primary{ background:#0d6efd; border-color:#0d6efd; color:#fff; }
     .btn:disabled{ opacity:.55; }
@@ -88,7 +89,7 @@
   </div>
   <div class="wrap">
     <div class="center header-tight">
-      <img src="/img/logo_receipt.png" alt="Logo" class="logo" width="90" height="71" decoding="sync" />
+      <img src="/img/logo_receipt.png" alt="Logo" class="logo" width="90" height="71" decoding="sync" onerror="this.style.display='none'" />
       <div class="bold"><%= shop.name %></div>
       <div class="xsmall">
         <%
