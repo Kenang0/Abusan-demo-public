@@ -476,6 +476,7 @@
                         <th>#</th>
                         <th>Kode Pesanan</th>
                         <th>Waktu</th>
+                        <th>Kasir</th>
                         <th>Metode Pembayaran</th>
                         <th>Ringkasan Item</th>
                         <th>Pembayaran Tunai</th>
@@ -495,6 +496,9 @@
                             </td>
                             <td>
                               <%= order.createdAtLabel %>
+                            </td>
+                            <td>
+                              <%= order.cashierName || '-' %>
                             </td>
                             <td>
                               <%= order.paymentMethod %>
@@ -539,7 +543,7 @@
                           <% }) %>
                             <% } else { %>
                               <tr>
-                                <td colspan="8" class="text-center text-secondary py-5">
+                                <td colspan="9" class="text-center text-secondary py-5">
                                   Belum ada data pemesanan untuk periode yang dipilih.
                                 </td>
                               </tr>

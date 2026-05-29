@@ -225,6 +225,7 @@
               <th style="width: 28px">No</th>
               <th style="width: 120px">Tanggal</th>
               <th style="width: 80px">Kode</th>
+              <th style="width: 90px">Kasir</th>
               <th>Ringkasan Item</th>
               <th style="width: 80px">Metode</th>
               <th class="right" style="width: 100px">Total</th>
@@ -237,6 +238,7 @@
               <td><%= idx + 1 %></td>
               <td><%= o.createdAtLabel %></td>
               <td><%= o.code %></td>
+              <td><%= o.cashierName || '-' %></td>
               <td><%= o.itemSummary || '-' %></td>
               <td><%= o.paymentMethod || '-' %></td>
               <td class="right"><%= formatCurrency(o.total) %></td>

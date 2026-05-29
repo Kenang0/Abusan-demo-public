@@ -136,6 +136,7 @@ export async function getOrderRecap({ startDate, endDate }) {
       o.metode_pembayaran,
       o.metadata,
       o.created_at,
+      COALESCE(MAX(u.full_name), '') AS cashier_name,
       COALESCE(SUM(oi.quantity), 0) AS item_count,
       COALESCE(SUM(oi.subtotal), 0) AS item_total,
       COALESCE(string_agg(oi.product_name || ' x' || oi.quantity, ', ' ORDER BY oi.id), '') AS item_summary,
@@ -155,6 +156,7 @@ export async function getOrderRecap({ startDate, endDate }) {
       ) AS items
     FROM orders o
     LEFT JOIN order_items oi ON oi.order_id = o.id
+    LEFT JOIN users u ON u.id = o.created_by
     WHERE o.created_at >= $1::timestamptz
       AND o.created_at < $2::timestamptz + INTERVAL '1 day'
       AND COALESCE(o.status, 'completed') <> 'deleted'
@@ -199,6 +201,7 @@ export async function getOrderRecap({ startDate, endDate }) {
     total: Number(row.total ?? 0),
     note: row.note,
     paymentMethod: row.metode_pembayaran || 'Tidak diketahui',
+    cashierName: row.cashier_name || '',
     metadata: row.metadata || {},
     createdAt: row.created_at,
     itemCount: Number(row.item_count ?? 0),
