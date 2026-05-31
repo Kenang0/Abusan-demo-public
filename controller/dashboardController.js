@@ -485,6 +485,7 @@ export const orderLogs = async (req, res) => {
       const actionMeta = orderLogActionMeta[entry.action] || { label: entry.action, badgeClass: 'bg-secondary-subtle text-secondary' };
       const actorName = entry.actorName || entry.actorEmail || 'Sistem';
       const actorEmail = entry.actorEmail || null;
+      const cashierName = entry.cashierName || null;
       const createdAtLabel = formatDateTimeLabel(entry.createdAt);
       const beforeSnapshot = entry.before || null;
       const afterSnapshot = entry.after || null;
@@ -522,6 +523,7 @@ export const orderLogs = async (req, res) => {
         orderCode,
         actorName,
         actorEmail,
+        cashierName,
         createdAtLabel,
         createdAtRaw: entry.createdAt,
         beforeSnapshot,

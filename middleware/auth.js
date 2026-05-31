@@ -71,6 +71,13 @@ export function bindUserToLocals(req, res, next) {
 
 const getLoginPathForRole = (role) => (role === 'kasir' ? '/login/pegawai' : '/login');
 
+const getLoginPathForRequest = (req, role) => {
+  if (req.body?.login_scope === 'pegawai' || req.query?.login_scope === 'pegawai') {
+    return '/login/pegawai';
+  }
+  return getLoginPathForRole(role);
+};
+
 const destroyActiveSession = (req) =>
   new Promise((resolve) => {
     if (!req.session) return resolve();
@@ -108,11 +115,11 @@ export async function enforceActiveSession(req, res, next) {
       return res.status(401).json({
         success: false,
         message: 'Akun ini sedang dinonaktifkan. Silakan login kembali.',
-        redirectTo: getLoginPathForRole(user.role || freshUser?.role),
+        redirectTo: getLoginPathForRequest(req, user.role || freshUser?.role),
       });
     }
 
-    return res.redirect(getLoginPathForRole(user.role || freshUser?.role));
+    return res.redirect(getLoginPathForRequest(req, user.role || freshUser?.role));
   } catch (error) {
     console.error('Gagal memverifikasi status aktif user:', error);
     return next();

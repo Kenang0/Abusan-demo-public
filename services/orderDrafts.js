@@ -358,20 +358,6 @@ export async function lockActiveDraft(userId) {
   return updateDraftMeta({ userId, status: 'locked' });
 }
 
-export async function clearDraft(userId) {
-  const draft = await getActiveDraft(userId);
-  if (!draft) return null;
-  await pool.query(
-    `UPDATE order_drafts
-        SET status = 'cancelled',
-            updated_at = NOW(),
-            last_activity_at = NOW()
-      WHERE id = $1`,
-    [draft.id]
-  );
-  return null;
-}
-
 export async function ownerUpdateDraft({ draftId, paymentMethod, note, items, actor }) {
   const parsedDraftId = Number.parseInt(draftId, 10);
   if (!Number.isInteger(parsedDraftId) || parsedDraftId <= 0) {

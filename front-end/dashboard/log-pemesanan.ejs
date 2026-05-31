@@ -154,6 +154,9 @@
                   <% } %>
                   <span class="d-block d-md-inline ms-md-2">&middot;  <%= log.createdAtLabel %></span>
                 </p>
+                <p class="text-secondary mb-0 small">
+                  <span>Kasir <strong><%= log.cashierName || 'Tidak tercatat' %></strong></span>
+                </p>
               </div>
               <div class="text-md-end text-secondary small mt-2 mt-md-0">
                 <div>ID Order: <span class="fw-semibold"><%= log.orderId %></span></div>

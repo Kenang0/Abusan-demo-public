@@ -2,9 +2,7 @@ import pool from '../db.js';
 import { fetchActiveProducts } from './products.js';
 import { appendOrderToSheet, isGoogleSheetsConfigured } from '../services/googleSheets.js';
 import {
-  clearDraft,
   checkoutDraft,
-  ensureActiveDraft,
   getActiveDraft,
   lockActiveDraft,
   setDraftItemQuantity,
@@ -41,9 +39,10 @@ export const getCartPage = async (req, res) => {
     res.set('Pragma', 'no-cache');
     res.set('Expires', '0');
     res.set('Surrogate-Control', 'no-store');
-    const draft = await lockActiveDraft(req.session?.user?.id);
-    const requestSummary = draft?.id ? await getDraftRequestSummaryForCurrentUser(req.session?.user?.id) : null;
-    const requestFeedback = draft?.id ? await getLatestDraftRequestFeedbackForCurrentUser(req.session?.user?.id) : null;
+    const userId = req.session?.user?.id;
+    const draft = await lockActiveDraft(userId);
+    const requestSummary = draft?.id ? await getDraftRequestSummaryForCurrentUser(userId) : null;
+    const requestFeedback = await getLatestDraftRequestFeedbackForCurrentUser(userId);
     const products = await fetchActiveProducts();
     res.render('cart', {
       pageTitle: 'Keranjang',
@@ -64,9 +63,10 @@ export const getCurrentDraft = async (req, res) => {
     res.set('Pragma', 'no-cache');
     res.set('Expires', '0');
     res.set('Surrogate-Control', 'no-store');
-    const draft = await getActiveDraft(req.session?.user?.id);
-    const requestSummary = draft?.id ? await getDraftRequestSummaryForCurrentUser(req.session?.user?.id) : null;
-    const requestFeedback = draft?.id ? await getLatestDraftRequestFeedbackForCurrentUser(req.session?.user?.id) : null;
+    const userId = req.session?.user?.id;
+    const draft = await getActiveDraft(userId);
+    const requestSummary = draft?.id ? await getDraftRequestSummaryForCurrentUser(userId) : null;
+    const requestFeedback = await getLatestDraftRequestFeedbackForCurrentUser(userId);
     res.json({ success: true, draft: formatDraftForView(draft), requestSummary, requestFeedback });
   } catch (error) {
     console.error('Gagal memuat draft:', error);
@@ -110,26 +110,6 @@ export const saveDraftMeta = async (req, res) => {
   } catch (error) {
     console.error('Gagal memperbarui meta draft:', error);
     res.status(400).json({ success: false, message: error.message || 'Meta draft tidak dapat diperbarui.' });
-  }
-};
-
-export const abandonDraft = async (req, res) => {
-  try {
-    await clearDraft(req.session?.user?.id);
-    res.json({ success: true });
-  } catch (error) {
-    console.error('Gagal membatalkan draft:', error);
-    res.status(500).json({ success: false, message: 'Draft tidak dapat dibatalkan.' });
-  }
-};
-
-export const createDraftFromCurrentCart = async (req, res) => {
-  try {
-    const draft = await ensureActiveDraft(req.session?.user?.id);
-    res.json({ success: true, draft: formatDraftForView(draft) });
-  } catch (error) {
-    console.error('Gagal menyiapkan draft:', error);
-    res.status(500).json({ success: false, message: 'Draft tidak dapat dibuat.' });
   }
 };
 

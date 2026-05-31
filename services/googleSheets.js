@@ -118,17 +118,6 @@ const ensureHeaderRow = async ({ sheets, spreadsheetId, sheetName, startColumn, 
   });
 };
 
-const getNextRowIndex = async ({ sheets, spreadsheetId, sheetName, startColumn }) => {
-  const columnRange = `${sheetName}!${startColumn}:${startColumn}`;
-  const { data } = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: columnRange,
-    majorDimension: 'ROWS'
-  });
-  const values = data.values || [];
-  return values.length + 1;
-};
-
 const buildRowValues = ({ order, items }) => {
   const formatter = new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
@@ -170,19 +159,19 @@ export const appendOrderToSheet = async ({ order, items }) => {
   const sheets = await getSheetsClient();
   await ensureHeaderRow({ sheets, spreadsheetId, ...rangeInfo });
 
-  const nextRowIndex = await getNextRowIndex({ sheets, spreadsheetId, ...rangeInfo });
   const rowValues = buildRowValues({ order, items });
 
   const startColumnIndex = columnToIndex(rangeInfo.startColumn);
   const endColumn = rangeInfo.endColumn
     || indexToColumn(startColumnIndex + rowValues.length - 1);
 
-  const targetRange = `${rangeInfo.sheetName}!${rangeInfo.startColumn}${nextRowIndex}:${endColumn}${nextRowIndex}`;
+  const targetRange = `${rangeInfo.sheetName}!${rangeInfo.startColumn}:${endColumn}`;
 
-  await sheets.spreadsheets.values.update({
+  await sheets.spreadsheets.values.append({
     spreadsheetId,
     range: targetRange,
     valueInputOption: 'USER_ENTERED',
+    insertDataOption: 'INSERT_ROWS',
     requestBody: {
       majorDimension: 'ROWS',
       values: [rowValues]

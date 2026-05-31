@@ -21,6 +21,7 @@
           <a href="/rekap" class="btn btn-sm btn-outline-secondary">Rekap Pemesanan</a>
           <a href="/analytics" class="btn btn-sm btn-outline-secondary">Analitik</a>
           <form method="post" action="/login/logout" class="d-inline">
+            <input type="hidden" name="login_scope" value="pegawai">
             <button type="submit" class="btn btn-sm btn-outline-danger">Logout</button>
           </form>
         </div>
@@ -72,17 +73,17 @@
   </div>
 
   <div id="cartBar" class="cart-bar d-none">
-    <a href="/cart" class="container d-flex align-items-center justify-content-between w-100 border-0 bg-transparent text-decoration-none text-white">
+    <button type="button" id="openCartButton" class="container d-flex align-items-center justify-content-between w-100 border-0 bg-transparent text-decoration-none text-white">
       <div>
         <div class="small text-white-50 mb-0">Draft Transaksi</div>
         <div class="fw-bold" id="cartSummary">0 item • Rp 0</div>
       </div>
       <span class="btn btn-light btn-sm fw-semibold">Buka Keranjang</span>
-    </a>
+    </button>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="/js/pos.js"></script>
+  <script src="/js/pos.js?v=20260531-1"></script>
 </body>
 </html>

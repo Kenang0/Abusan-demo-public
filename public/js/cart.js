@@ -1,7 +1,7 @@
 function notify(message, type = 'info') {
   try {
     if (window.Swal && typeof Swal.fire === 'function') {
-      Swal.fire({
+      return Swal.fire({
         icon: ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info',
         title: message,
         confirmButtonText: 'OK',
@@ -9,10 +9,10 @@ function notify(message, type = 'info') {
         allowEscapeKey: true,
         heightAuto: false,
       });
-      return;
     }
   } catch (_) {}
   alert(message);
+  return Promise.resolve();
 }
 
 const formatIDR = (n) => new Intl.NumberFormat('id-ID').format(Number(n || 0));
@@ -63,6 +63,11 @@ let requestSummary = null;
 let requestFeedback = window.__INITIAL_REQUEST_FEEDBACK__ || null;
 let refreshIntervalId = null;
 let cashReceived = 0;
+const DRAFT_NOTE_STORAGE_PREFIX = 'abusan:draft-note:';
+let isDraftNoteDirty = false;
+let editableDraftItems = new Map();
+let editableDraftItemsDirty = false;
+let editableDraftId = null;
 
 function humanizeIdentifier(value) {
   if (!value) return '';
@@ -121,9 +126,18 @@ function getRequestFeedbackMessage(feedback) {
     };
   }
   if (feedback.ownerAction === 'approved_cancel') {
-    return { message: 'Permintaan pembatalan pesanan disetujui owner.', type: 'info' };
+    return { message: 'Permintaan pembatalan pesanan disetujui owner.', type: 'info', redirectHome: true };
   }
   return null;
+}
+
+async function showRequestFeedbackNotice(feedbackNotice) {
+  if (!feedbackNotice) return;
+  await notify(feedbackNotice.message, feedbackNotice.type);
+  if (feedbackNotice.redirectHome) {
+    clearStoredDraftNote();
+    window.location.href = '/';
+  }
 }
 
 function getDraftTotal() {
@@ -172,6 +186,80 @@ function getItemCount(items = []) {
   return items.reduce((acc, item) => acc + Number(item.quantity || 0), 0);
 }
 
+function isEditableByCashier() {
+  return draft?.status === 'editable_by_cashier';
+}
+
+function getProductMeta(productId) {
+  const productCard = Array.from(document.querySelectorAll('[data-product-card]'))
+    .find((card) => String(card.dataset.productId) === String(productId));
+  return {
+    productId: Number(productId),
+    productName: productCard?.dataset.productName || `Item #${productId}`,
+    productPrice: Number(productCard?.dataset.productPrice || 0),
+  };
+}
+
+function initEditableDraftItems() {
+  if (!isEditableByCashier()) {
+    editableDraftItems = new Map();
+    editableDraftItemsDirty = false;
+    editableDraftId = null;
+    return;
+  }
+
+  if (editableDraftId === draft?.id && editableDraftItemsDirty) return;
+
+  editableDraftId = draft?.id || null;
+  editableDraftItems = new Map();
+  (draft?.items || []).forEach((item) => {
+    editableDraftItems.set(String(item.productId), {
+      id: item.id || null,
+      productId: Number(item.productId),
+      productName: item.productName,
+      productPrice: Number(item.productPrice || 0),
+      quantity: Number(item.quantity || 0),
+    });
+  });
+  editableDraftItemsDirty = false;
+}
+
+function getDisplayDraft() {
+  if (!isEditableByCashier()) return draft;
+  initEditableDraftItems();
+  const items = Array.from(editableDraftItems.values())
+    .filter((item) => Number(item.quantity || 0) > 0)
+    .map((item) => {
+      const quantity = Number(item.quantity || 0);
+      const productPrice = Number(item.productPrice || 0);
+      return {
+        ...item,
+        quantity,
+        productPrice,
+        subtotal: productPrice * quantity,
+      };
+    });
+  return {
+    ...draft,
+    items,
+    total: items.reduce((acc, item) => acc + Number(item.subtotal || 0), 0),
+    itemCount: getItemCount(items),
+  };
+}
+
+function setEditableDraftItem(productId, quantity) {
+  initEditableDraftItems();
+  const key = String(productId);
+  const existing = editableDraftItems.get(key);
+  const productMeta = existing || getProductMeta(productId);
+  editableDraftItems.set(key, {
+    ...productMeta,
+    quantity: Math.max(0, Number(quantity || 0)),
+  });
+  editableDraftItemsDirty = true;
+  renderItems();
+}
+
 function formatDateTime(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -182,11 +270,44 @@ function formatDateTime(value) {
   }).format(date);
 }
 
-function syncMetaFields() {
+function getDraftNoteStorageKey() {
+  return draft?.id ? `${DRAFT_NOTE_STORAGE_PREFIX}${draft.id}` : null;
+}
+
+function getStoredDraftNote() {
+  const key = getDraftNoteStorageKey();
+  if (!key) return null;
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function storeDraftNote(value) {
+  const key = getDraftNoteStorageKey();
+  if (!key) return;
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch (_) {}
+}
+
+function clearStoredDraftNote() {
+  const key = getDraftNoteStorageKey();
+  if (!key) return;
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch (_) {}
+}
+
+function syncMetaFields(viewDraft = draft) {
   document.getElementById('paymentMethodSelect').value = draft?.paymentMethod || 'Tunai';
-  document.getElementById('draftNote').value = draft?.note || '';
-  document.getElementById('itemCountLabel').textContent = String(getItemCount(draft?.items || []));
-  document.getElementById('draftTotalLabel').textContent = `Rp ${formatIDR(draft?.total || 0)}`;
+  const draftNote = document.getElementById('draftNote');
+  if (draftNote && document.activeElement !== draftNote && !isDraftNoteDirty) {
+    draftNote.value = getStoredDraftNote() ?? draft?.note ?? '';
+  }
+  document.getElementById('itemCountLabel').textContent = String(getItemCount(viewDraft?.items || []));
+  document.getElementById('draftTotalLabel').textContent = `Rp ${formatIDR(viewDraft?.total || 0)}`;
   document.getElementById('draftStatusLabel').textContent = draftStatusLabels[draft?.status] || humanizeIdentifier(draft?.status) || 'Draft Baru';
   const updatedAtLabel = document.getElementById('draftUpdatedAtLabel');
   if (updatedAtLabel) {
@@ -246,7 +367,7 @@ function renderDraftSummary() {
   const emptyState = document.getElementById('draftSummaryEmpty');
   const list = document.getElementById('draftSummaryList');
   const countLabel = document.getElementById('summaryItemCount');
-  const items = draft?.items || [];
+  const items = getDisplayDraft()?.items || [];
 
   if (!summarySection || !emptyState || !list || !countLabel) return;
 
@@ -275,13 +396,14 @@ function renderDraftSummary() {
 function renderItems() {
   const emptyState = document.getElementById('emptyState');
   const container = document.getElementById('itemsContainer');
-  const items = draft?.items || [];
+  const viewDraft = getDisplayDraft();
+  const items = viewDraft?.items || [];
 
   if (!items.length) {
     emptyState.classList.remove('d-none');
     container.classList.add('d-none');
     container.innerHTML = '';
-    syncMetaFields();
+    syncMetaFields(viewDraft);
     renderDraftSummary();
     return;
   }
@@ -314,7 +436,7 @@ function renderItems() {
     const item = items.find((entry) => String(entry.productId) === String(productId));
     input.value = String(Number(item?.quantity || 0));
   });
-  syncMetaFields();
+  syncMetaFields(viewDraft);
   renderDraftSummary();
 }
 
@@ -346,7 +468,7 @@ async function refreshDraftSilently() {
     if (previousFeedbackSignature && nextFeedbackSignature && previousFeedbackSignature !== nextFeedbackSignature) {
       const feedbackNotice = getRequestFeedbackMessage(requestFeedback);
       if (feedbackNotice) {
-        notify(feedbackNotice.message, feedbackNotice.type);
+        await showRequestFeedbackNotice(feedbackNotice);
         return;
       }
     }
@@ -359,16 +481,24 @@ async function refreshDraftSilently() {
   }
 }
 
-async function setDraftItem(productId, quantity) {
-  const payload = await apiJson('/api/draft/item', {
-    method: 'POST',
-    body: JSON.stringify({ product_id: Number(productId), quantity: Math.max(0, Number(quantity || 0)) }),
-  });
-  draft = payload?.draft || null;
-  renderItems();
+async function saveEditableDraftItems() {
+  if (!isEditableByCashier() || !editableDraftItemsDirty) return;
+  const items = Array.from(editableDraftItems.values());
+  for (const item of items) {
+    const payload = await apiJson('/api/draft/item', {
+      method: 'POST',
+      body: JSON.stringify({
+        product_id: Number(item.productId),
+        quantity: Math.max(0, Number(item.quantity || 0)),
+      }),
+    });
+    draft = payload?.draft || draft;
+  }
+  editableDraftItemsDirty = false;
 }
 
 async function saveMeta() {
+  await saveEditableDraftItems();
   const payload = await apiJson('/api/draft/meta', {
     method: 'PATCH',
     body: JSON.stringify({
@@ -380,6 +510,8 @@ async function saveMeta() {
   draft = payload?.draft || null;
   requestSummary = payload?.requestSummary || null;
   requestFeedback = payload?.requestFeedback || null;
+  clearStoredDraftNote();
+  isDraftNoteDirty = false;
   renderItems();
   notify(draft?.status === 'locked' ? 'Koreksi draft disimpan.' : 'Draft disimpan.', 'success');
 }
@@ -395,6 +527,13 @@ async function savePaymentMethod() {
   requestSummary = payload?.requestSummary || null;
   requestFeedback = payload?.requestFeedback || null;
   renderItems();
+}
+
+function saveDraftNoteLocally() {
+  const noteInput = document.getElementById('draftNote');
+  if (!noteInput) return;
+  isDraftNoteDirty = true;
+  storeDraftNote(noteInput.value);
 }
 
 async function checkoutDraft() {
@@ -421,18 +560,9 @@ async function checkoutDraft() {
         : null,
     }),
   });
+  clearStoredDraftNote();
   notify('Transaksi tersimpan.', 'success');
   window.location.href = `/receipt/${payload.order_id}?paper=58&auto=1&_=${Date.now()}`;
-}
-
-async function abandonDraft() {
-  const confirmed = window.confirm('Batalkan draft transaksi ini?');
-  if (!confirmed) return;
-  await apiJson('/api/draft/abandon', {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
-  window.location.href = '/';
 }
 
 async function requestDraftEdit() {
@@ -479,24 +609,16 @@ document.addEventListener('click', async (event) => {
   const input = row.querySelector('.qty-input');
   const currentValue = Number(input?.value || 0);
   const nextValue = button.dataset.action === 'increase' ? currentValue + 1 : Math.max(0, currentValue - 1);
-  try {
-    await setDraftItem(row.dataset.productId, nextValue);
-  } catch (error) {
-    console.error('Gagal ubah qty draft:', error);
-    notify(error.message || 'Keranjang tidak dapat diperbarui.', 'error');
-  }
+  if (!isEditableByCashier()) return;
+  setEditableDraftItem(row.dataset.productId, nextValue);
 });
 
 document.addEventListener('change', async (event) => {
   if (!event.target.classList.contains('qty-input')) return;
   const row = event.target.closest('[data-product-id]');
   if (!row) return;
-  try {
-    await setDraftItem(row.dataset.productId, event.target.value);
-  } catch (error) {
-    console.error('Gagal set qty draft:', error);
-    notify(error.message || 'Keranjang tidak dapat diperbarui.', 'error');
-  }
+  if (!isEditableByCashier()) return;
+  setEditableDraftItem(row.dataset.productId, event.target.value);
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -510,6 +632,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify(error.message || 'Metode pembayaran tidak dapat diperbarui.', 'error');
     }
   });
+  document.getElementById('draftNote')?.addEventListener('input', saveDraftNoteLocally);
   document.getElementById('cashReceivedInput')?.addEventListener('input', (event) => {
     cashReceived = Math.max(0, parseCurrencyInput(event.target.value || 0));
     event.target.value = cashReceived > 0 ? formatCurrencyInput(cashReceived) : '';
@@ -540,14 +663,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify(error.message || 'Draft tidak dapat di-checkout.', 'error');
     }
   });
-  document.getElementById('btnAbandon')?.addEventListener('click', async () => {
-    try {
-      await abandonDraft();
-    } catch (error) {
-      console.error('Gagal batalkan draft:', error);
-      notify(error.message || 'Draft tidak dapat dibatalkan.', 'error');
-    }
-  });
   document.getElementById('btnRequestEdit')?.addEventListener('click', async () => {
     try {
       await requestDraftEdit();
@@ -567,6 +682,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     await refreshDraft();
+    const feedbackNotice = getRequestFeedbackMessage(requestFeedback);
+    if (feedbackNotice?.redirectHome) {
+      await showRequestFeedbackNotice(feedbackNotice);
+      return;
+    }
   } catch (error) {
     console.error('Gagal refresh draft:', error);
     notify('Draft transaksi tidak dapat dimuat.', 'error');

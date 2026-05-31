@@ -34,12 +34,35 @@ async function apiJson(url, options = {}) {
   return payload;
 }
 
-let currentDraft = null;
+const PENDING_CART_STORAGE_KEY = 'abusan:pending-pos-cart';
+let pendingCart = {};
 
 const getDraftItemQuantity = (productId) => {
-  const item = (currentDraft?.items || []).find((entry) => String(entry.productId) === String(productId));
-  return Number(item?.quantity || 0);
+  return Number(pendingCart[String(productId)] || 0);
 };
+
+function loadPendingCart() {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_CART_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    pendingCart = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (_) {
+    pendingCart = {};
+  }
+}
+
+function savePendingCart() {
+  try {
+    window.sessionStorage.setItem(PENDING_CART_STORAGE_KEY, JSON.stringify(pendingCart));
+  } catch (_) {}
+}
+
+function clearPendingCart() {
+  pendingCart = {};
+  try {
+    window.sessionStorage.removeItem(PENDING_CART_STORAGE_KEY);
+  } catch (_) {}
+}
 
 function applyFilter() {
   const searchInput = document.getElementById('searchInput');
@@ -58,9 +81,9 @@ function renderDraftSummary() {
   const summary = document.getElementById('cartSummary');
   if (!cartBar || !summary) return;
 
-  const items = currentDraft?.items || [];
+  const items = getPendingCartItems();
   const totalQty = items.reduce((acc, item) => acc + Number(item.quantity || 0), 0);
-  const total = Number(currentDraft?.total || 0);
+  const total = items.reduce((acc, item) => acc + Number(item.price || 0) * Number(item.quantity || 0), 0);
 
   if (totalQty > 0) {
     cartBar.classList.remove('d-none');
@@ -86,29 +109,52 @@ function renderDraftState() {
   renderDraftSummary();
 }
 
-async function refreshDraft() {
-  const payload = await apiJson(`/api/draft/current?_=${Date.now()}`, {
-    method: 'GET',
-    cache: 'no-store',
-  });
-  currentDraft = payload?.draft || null;
+function setProductQuantity(productId, nextQuantity) {
+  const key = String(productId);
+  const quantity = Math.max(0, Number(nextQuantity || 0));
+  if (quantity > 0) {
+    pendingCart[key] = quantity;
+  } else {
+    delete pendingCart[key];
+  }
+  savePendingCart();
   renderDraftState();
 }
 
-async function setProductQuantity(productId, nextQuantity) {
+function getPendingCartItems() {
+  return Object.entries(pendingCart)
+    .map(([productId, quantity]) => {
+      const card = Array.from(document.querySelectorAll('.product-card'))
+        .find((entry) => String(entry.dataset.id) === String(productId));
+      if (!card) return null;
+      return {
+        productId,
+        quantity: Number(quantity || 0),
+        price: Number(card.dataset.price || 0),
+      };
+    })
+    .filter((item) => item && item.quantity > 0);
+}
+
+async function openCart() {
+  const items = getPendingCartItems();
+  if (!items.length) return;
+
   try {
-    const payload = await apiJson('/api/draft/item', {
-      method: 'POST',
-      body: JSON.stringify({
-        product_id: Number(productId),
-        quantity: Math.max(0, Number(nextQuantity || 0)),
-      }),
-    });
-    currentDraft = payload?.draft || null;
-    renderDraftState();
+    for (const item of items) {
+      await apiJson('/api/draft/item', {
+        method: 'POST',
+        body: JSON.stringify({
+          product_id: Number(item.productId),
+          quantity: item.quantity,
+        }),
+      });
+    }
+    clearPendingCart();
+    window.location.href = '/cart';
   } catch (error) {
-    console.error('Gagal update draft item:', error);
-    notify(error.message || 'Keranjang tidak dapat diperbarui.', 'error');
+    console.error('Gagal membuka keranjang:', error);
+    notify(error.message || 'Keranjang tidak dapat disimpan.', 'error');
   }
 }
 
@@ -123,15 +169,14 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
+  loadPendingCart();
   document.getElementById('searchInput')?.addEventListener('input', applyFilter);
   document.getElementById('categorySelect')?.addEventListener('change', applyFilter);
+  document.getElementById('openCartButton')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    openCart();
+  });
   window.addEventListener('resize', renderDraftSummary);
   applyFilter();
-
-  try {
-    await refreshDraft();
-  } catch (error) {
-    console.error('Gagal memuat draft POS:', error);
-    notify('Draft transaksi tidak dapat dimuat.', 'error');
-  }
+  renderDraftState();
 });

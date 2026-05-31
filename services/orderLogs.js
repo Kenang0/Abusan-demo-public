@@ -255,12 +255,12 @@ export async function fetchOrderLogs(options = 200) {
 
   if (config.startDate instanceof Date && !Number.isNaN(config.startDate.getTime())) {
     params.push(config.startDate);
-    where.push(`created_at >= $${params.length}`);
+    where.push(`l.created_at >= $${params.length}`);
   }
 
   if (config.endDate instanceof Date && !Number.isNaN(config.endDate.getTime())) {
     params.push(config.endDate);
-    where.push(`created_at < $${params.length}`);
+    where.push(`l.created_at < $${params.length}`);
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -270,10 +270,25 @@ export async function fetchOrderLogs(options = 200) {
   }
 
   const { rows } = await pool.query(
-    `SELECT id, action, order_id, actor_id, actor_name, actor_email, before_data, after_data, change_summary, created_at
-       FROM order_logs
+    `SELECT
+        l.id,
+        l.action,
+        l.order_id,
+        l.actor_id,
+        l.actor_name,
+        l.actor_email,
+        l.before_data,
+        l.after_data,
+        l.change_summary,
+        l.created_at,
+        o.created_by AS cashier_id,
+        COALESCE(cashier.full_name, o.metadata->>'cashier_name', '') AS cashier_name,
+        COALESCE(cashier.email, '') AS cashier_email
+       FROM order_logs l
+       LEFT JOIN orders o ON o.id = l.order_id
+       LEFT JOIN users cashier ON cashier.id = o.created_by
        ${whereSql}
-       ORDER BY created_at DESC
+       ORDER BY l.created_at DESC
        ${limitSql}`,
     params
   );
@@ -285,6 +300,9 @@ export async function fetchOrderLogs(options = 200) {
     actorId: row.actor_id,
     actorName: row.actor_name,
     actorEmail: row.actor_email,
+    cashierId: row.cashier_id,
+    cashierName: row.cashier_name,
+    cashierEmail: row.cashier_email,
     createdAt: row.created_at,
     before: parseMaybeJson(row.before_data),
     after: parseMaybeJson(row.after_data),

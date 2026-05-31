@@ -515,8 +515,8 @@ export async function getLatestDraftRequestFeedbackForCurrentUser(userId) {
     `SELECT id
        FROM order_drafts
       WHERE created_by = $1
-        AND status IN ('open', 'locked', 'editable_by_cashier', 'ready_for_checkout')
-      ORDER BY id DESC
+        AND status IN ('open', 'locked', 'editable_by_cashier', 'ready_for_checkout', 'cancelled')
+      ORDER BY updated_at DESC, id DESC
       LIMIT 1`,
     [userId]
   );

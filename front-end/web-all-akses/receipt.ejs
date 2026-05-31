@@ -196,12 +196,6 @@
 
       if (backBtn) {
         backBtn.setAttribute('href', returnUrl);
-        backBtn.addEventListener('click', function(event){
-          if (window.history.length > 1) {
-            event.preventDefault();
-            window.history.back();
-          }
-        });
       }
 
       function setPrintingState(isPrinting){

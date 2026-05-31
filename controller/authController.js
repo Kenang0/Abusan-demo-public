@@ -305,7 +305,9 @@ export const handleEmployeeLogin = async (req, res) => handleScopedLogin(req, re
 
 export const handleLogout = async (req, res) => {
   const userRole = req.session?.user?.role || null;
-  const redirectPath = userRole === 'kasir' ? '/login/pegawai' : '/login';
+  const redirectPath = req.body?.login_scope === 'pegawai' || userRole === 'kasir'
+    ? '/login/pegawai'
+    : '/login';
 
   try {
     const token = getRememberCookie(req);
