@@ -7,11 +7,9 @@ export async function redirectToActiveDraft(req, res, next) {
   const allowedPaths = new Set([
     '/cart',
     '/api/draft/current',
-    '/api/draft/ensure',
-    '/api/draft/item',
+    '/api/draft/items',
     '/api/draft/meta',
     '/api/draft/checkout',
-    '/api/draft/abandon',
   ]);
 
   if (allowedPaths.has(req.path)) {

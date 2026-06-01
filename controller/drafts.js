@@ -5,7 +5,7 @@ import {
   checkoutDraft,
   getActiveDraft,
   lockActiveDraft,
-  setDraftItemQuantity,
+  replaceDraftItemsFromCart,
   updateDraftMeta,
 } from '../services/orderDrafts.js';
 import {
@@ -74,17 +74,16 @@ export const getCurrentDraft = async (req, res) => {
   }
 };
 
-export const upsertDraftItem = async (req, res) => {
+export const replaceDraftItems = async (req, res) => {
   try {
-    const draft = await setDraftItemQuantity({
+    const draft = await replaceDraftItemsFromCart({
       userId: req.session?.user?.id,
-      productId: req.body?.product_id,
-      quantity: req.body?.quantity,
+      items: req.body?.items,
     });
     res.json({ success: true, draft: formatDraftForView(draft) });
   } catch (error) {
-    console.error('Gagal menyimpan item draft:', error);
-    res.status(400).json({ success: false, message: error.message || 'Item draft tidak dapat disimpan.' });
+    console.error('Gagal menyimpan item keranjang:', error);
+    res.status(400).json({ success: false, message: error.message || 'Keranjang tidak dapat disimpan.' });
   }
 };
 

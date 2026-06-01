@@ -229,7 +229,7 @@
 <body>
   <% const navLinks=[ { label: 'Produk' , href: '/dashboard' }, { label: 'History Log' , children: [ {
       label: 'Log Produk' , href: '/dashboard/log-produk' }, { label: 'Log Pemesanan' , href: '/dashboard/log-pemesanan' }, { label: 'Log Keranjang' , href: '/dashboard/log-keranjang' }
-      ] }, { label: 'Rekap Pemesanan' , href: '/dashboard/rekap-pemesanan' }, ...(currentUser?.role==='owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []), ]; const dropdownLinks=[
+      ] }, ...(currentUser?.role==='admin' ? [{ label: 'Cart Aktif', href: '/dashboard/cart-aktif' }] : []), { label: 'Rekap Pemesanan' , href: '/dashboard/rekap-pemesanan' }, ...(currentUser?.role==='owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []), ]; const dropdownLinks=[
     ...(currentUser?.role==='admin' ? [{ label: 'Kelola Akun' , href: '/register' }] : []), ...(['admin', 'owner'].includes(currentUser?.role) ? [{ label: 'Kelola Pegawai', href: '/dashboard/pegawai' }] : []), { label: 'Pengaturan Akun' ,
       href: '/dashboard/settings' } ]; const isActive=(href)=> currentPath?.startsWith(href);
     const isGroupActive=(items=[])=> items.some(item=> isActive(item.href));

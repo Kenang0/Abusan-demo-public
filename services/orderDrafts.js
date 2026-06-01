@@ -174,6 +174,112 @@ export async function getActiveDraft(userId) {
   }
 }
 
+export async function listActiveDrafts() {
+  const { rows } = await pool.query(
+    `SELECT
+        d.id,
+        d.created_by,
+        d.status,
+        d.note,
+        d.metode_pembayaran,
+        d.total_snapshot,
+        d.locked_at,
+        d.last_activity_at,
+        d.created_at,
+        d.updated_at,
+        u.full_name AS cashier_name,
+        u.username AS cashier_username,
+        u.email AS cashier_email,
+        COALESCE(SUM(di.quantity), 0)::int AS item_count,
+        COALESCE(
+          jsonb_agg(
+            jsonb_build_object(
+              'productName', di.product_name,
+              'productPrice', di.product_price,
+              'quantity', di.quantity,
+              'subtotal', di.subtotal
+            )
+            ORDER BY di.id
+          ) FILTER (WHERE di.id IS NOT NULL),
+          '[]'::jsonb
+        ) AS items
+       FROM order_drafts d
+       LEFT JOIN users u ON u.id = d.created_by
+       LEFT JOIN order_draft_items di ON di.draft_id = d.id
+      WHERE d.status = ANY($1)
+      GROUP BY d.id, u.full_name, u.username, u.email
+      ORDER BY d.updated_at DESC, d.id DESC`,
+    [ACTIVE_STATUSES]
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    createdBy: row.created_by,
+    status: row.status,
+    note: row.note || '',
+    paymentMethod: row.metode_pembayaran || 'Tunai',
+    total: Number(row.total_snapshot ?? 0),
+    itemCount: Number(row.item_count ?? 0),
+    lockedAt: row.locked_at || null,
+    lastActivityAt: row.last_activity_at || null,
+    createdAt: row.created_at || null,
+    updatedAt: row.updated_at || null,
+    cashierName: row.cashier_name || row.cashier_username || row.cashier_email || 'Kasir',
+    cashierUsername: row.cashier_username || '',
+    cashierEmail: row.cashier_email || '',
+    items: Array.isArray(row.items) ? row.items : [],
+  }));
+}
+
+export async function cancelActiveDraftByAdmin({ draftId, actor }) {
+  const parsedDraftId = Number.parseInt(draftId, 10);
+  if (!Number.isInteger(parsedDraftId) || parsedDraftId <= 0) {
+    throw new Error('Draft tidak valid.');
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const draft = await fetchDraftById(client, parsedDraftId);
+    if (!draft) {
+      throw new Error('Cart aktif tidak ditemukan.');
+    }
+    if (!ACTIVE_STATUSES.includes(draft.status)) {
+      throw new Error('Cart ini sudah tidak aktif.');
+    }
+
+    await client.query(
+      `UPDATE order_drafts
+          SET status = 'cancelled',
+              cancelled_at = NOW(),
+              updated_at = NOW(),
+              last_activity_at = NOW()
+        WHERE id = $1`,
+      [parsedDraftId]
+    );
+
+    await client.query(
+      `UPDATE order_draft_requests
+          SET status = 'completed',
+              owner_action = COALESCE(owner_action, 'admin_cancelled_draft'),
+              handled_by = COALESCE(handled_by, $2),
+              handled_at = COALESCE(handled_at, NOW()),
+              completed_at = COALESCE(completed_at, NOW()),
+              updated_at = NOW()
+        WHERE draft_id = $1
+          AND status IN ('pending', 'editing_allowed')`,
+      [parsedDraftId, actor?.id ?? null]
+    );
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function ensureActiveDraft(userId) {
   if (!userId) throw new Error('User draft tidak valid.');
   const client = await pool.connect();
@@ -199,20 +305,34 @@ export async function ensureActiveDraft(userId) {
   }
 }
 
-export async function setDraftItemQuantity({ userId, productId, quantity }) {
+export async function replaceDraftItemsFromCart({ userId, items }) {
   const parsedUserId = Number.parseInt(userId, 10);
-  const parsedProductId = Number.parseInt(productId, 10);
-  const parsedQuantity = Number.parseInt(quantity, 10);
-
   if (!Number.isInteger(parsedUserId) || parsedUserId <= 0) {
     throw new Error('User draft tidak valid.');
   }
-  if (!Number.isInteger(parsedProductId) || parsedProductId <= 0) {
-    throw new Error('Produk tidak valid.');
+
+  if (!Array.isArray(items)) {
+    throw new Error('Item keranjang tidak valid.');
   }
-  if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0) {
-    throw new Error('Quantity draft tidak valid.');
+
+  const itemMap = new Map();
+  for (const item of items) {
+    const productId = Number.parseInt(item?.product_id ?? item?.productId, 10);
+    const quantity = Number.parseInt(item?.quantity, 10);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      throw new Error('Produk tidak valid.');
+    }
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      throw new Error('Quantity draft tidak valid.');
+    }
+    itemMap.set(productId, (itemMap.get(productId) || 0) + quantity);
   }
+
+  const normalizedItems = Array.from(itemMap.entries()).map(([productId, quantity]) => ({
+    productId,
+    quantity,
+  }));
+  const productIds = normalizedItems.map((item) => item.productId);
 
   const client = await pool.connect();
   try {
@@ -229,84 +349,45 @@ export async function setDraftItemQuantity({ userId, productId, quantity }) {
       draftRow = rows[0];
     }
 
-    if (draftRow && !['open', 'editable_by_cashier'].includes(draftRow.status)) {
-      throw new Error('Draft ini sedang dikunci. Ajukan perubahan ke owner.');
+    if (!['open', 'editable_by_cashier'].includes(draftRow.status)) {
+      throw new Error('Draft ini sedang dikunci. Buka keranjang aktif untuk melanjutkan.');
     }
 
-    const { rows: productRows } = await client.query(
-      `SELECT id, name, price
-         FROM products
-        WHERE id = $1
-          AND is_active = true
-        LIMIT 1`,
-      [parsedProductId]
-    );
-    const product = productRows[0];
-    if (!product) {
-      throw new Error('Produk tidak ditemukan atau tidak aktif.');
+    if (!normalizedItems.length && draftRow.status === 'open') {
+      throw new Error('Item keranjang masih kosong.');
     }
 
-    const { rows: itemRows } = await client.query(
-      `SELECT *
-         FROM order_draft_items
-        WHERE draft_id = $1
-          AND product_id = $2
-        LIMIT 1`,
-      [draftRow.id, parsedProductId]
-    );
-    const existing = itemRows[0] || null;
-
-    if (parsedQuantity === 0) {
-      if (existing) {
-        await client.query('DELETE FROM order_draft_items WHERE id = $1', [existing.id]);
+    const { rows: productRows } = normalizedItems.length
+      ? await client.query(
+          `SELECT id, name, price
+             FROM products
+            WHERE id = ANY($1::int[])
+              AND is_active = true`,
+          [productIds]
+        )
+      : { rows: [] };
+    const productsById = new Map(productRows.map((product) => [Number(product.id), product]));
+    for (const item of normalizedItems) {
+      if (!productsById.has(item.productId)) {
+        throw new Error('Produk tidak ditemukan atau tidak aktif.');
       }
-    } else {
+    }
+
+    await client.query('DELETE FROM order_draft_items WHERE draft_id = $1', [draftRow.id]);
+
+    for (const item of normalizedItems) {
+      const product = productsById.get(item.productId);
       const price = toNumber(product.price);
-      const subtotal = price * parsedQuantity;
-      if (existing) {
-        await client.query(
-          `UPDATE order_draft_items
-              SET product_name = $2,
-                  product_price = $3,
-                  quantity = $4,
-                  subtotal = $5,
-                  updated_at = NOW()
-            WHERE id = $1`,
-          [existing.id, product.name, price, parsedQuantity, subtotal]
-        );
-      } else {
-        await client.query(
-          `INSERT INTO order_draft_items (draft_id, product_id, product_name, product_price, quantity, subtotal)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [draftRow.id, parsedProductId, product.name, price, parsedQuantity, subtotal]
-        );
-      }
+      const subtotal = price * item.quantity;
+      await client.query(
+        `INSERT INTO order_draft_items (draft_id, product_id, product_name, product_price, quantity, subtotal)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [draftRow.id, item.productId, product.name, price, item.quantity, subtotal]
+      );
+      await verifyDraftItemByProductId(client, draftRow.id, item.productId, item.quantity);
     }
-
-    await verifyDraftItemByProductId(client, draftRow.id, parsedProductId, parsedQuantity);
 
     await updateDraftTotal(client, draftRow.id);
-
-    const { rows: countRows } = await client.query(
-      `SELECT COUNT(*)::int AS total
-         FROM order_draft_items
-        WHERE draft_id = $1`,
-      [draftRow.id]
-    );
-    const totalItems = Number(countRows[0]?.total || 0);
-    if (totalItems === 0) {
-      const nextStatus = draftRow.status === 'editable_by_cashier' ? 'editable_by_cashier' : 'open';
-      await client.query(
-        `UPDATE order_drafts
-            SET status = $2,
-                locked_at = NULL,
-                checkout_started_at = NULL,
-                metode_pembayaran = COALESCE(metode_pembayaran, 'Tunai'),
-                updated_at = NOW()
-          WHERE id = $1`,
-        [draftRow.id, nextStatus]
-      );
-    }
 
     await client.query('COMMIT');
     return await fetchDraftById(pool, draftRow.id);

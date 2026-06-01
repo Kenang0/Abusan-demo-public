@@ -6,6 +6,7 @@ import { fetchProductLogs } from '../services/productLogs.js';
 import { fetchOrderLogs } from '../services/orderLogs.js';
 import { calculateDraftChanges } from '../services/orderDraftLogs.js';
 import { listDraftRequests } from '../services/orderDraftRequests.js';
+import { cancelActiveDraftByAdmin, listActiveDrafts } from '../services/orderDrafts.js';
 import { getOrderRecap, getHourlySummaryRange, updateOrderWithItems, deleteOrder } from '../services/orderReports.js';
 import { createOrderDeleteRequest, createOrderUpdateRequest } from '../services/orderChangeRequests.js';
 
@@ -667,6 +668,48 @@ export const draftLogs = async (req, res) => {
       limitOptions: LOG_LIMIT_OPTIONS,
       currentPath: req.originalUrl
     });
+  }
+};
+
+export const activeCarts = async (req, res) => {
+  const flashSuccess = req.query.success ? String(req.query.success) : null;
+  const flashError = req.query.error ? String(req.query.error) : null;
+  try {
+    const carts = await listActiveDrafts();
+    res.render('cart-aktif', {
+      pageTitle: 'Cart Aktif',
+      carts,
+      flashSuccess,
+      flashError,
+      currentPath: req.originalUrl,
+      formatCurrency,
+      formatDateTimeLabel,
+    });
+  } catch (error) {
+    console.error('Gagal memuat cart aktif:', error);
+    res.render('cart-aktif', {
+      pageTitle: 'Cart Aktif',
+      carts: [],
+      flashSuccess,
+      flashError: flashError || 'Cart aktif belum dapat dimuat.',
+      currentPath: req.originalUrl,
+      formatCurrency,
+      formatDateTimeLabel,
+    });
+  }
+};
+
+export const deleteActiveCart = async (req, res) => {
+  try {
+    await cancelActiveDraftByAdmin({
+      draftId: req.params.id,
+      actor: req.session?.user || null,
+    });
+    res.redirect('/dashboard/cart-aktif?success=Cart aktif berhasil dihapus.');
+  } catch (error) {
+    console.error('Gagal menghapus cart aktif:', error);
+    const message = encodeURIComponent(error.message || 'Cart aktif gagal dihapus.');
+    res.redirect(`/dashboard/cart-aktif?error=${message}`);
   }
 };
 

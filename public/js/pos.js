@@ -141,15 +141,15 @@ async function openCart() {
   if (!items.length) return;
 
   try {
-    for (const item of items) {
-      await apiJson('/api/draft/item', {
-        method: 'POST',
-        body: JSON.stringify({
+    await apiJson('/api/draft/items', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: items.map((item) => ({
           product_id: Number(item.productId),
           quantity: item.quantity,
-        }),
-      });
-    }
+        })),
+      }),
+    });
     clearPendingCart();
     window.location.href = '/cart';
   } catch (error) {

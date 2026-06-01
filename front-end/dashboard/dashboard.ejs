@@ -206,6 +206,7 @@
         { label: 'Log Pemesanan', href: '/dashboard/log-pemesanan' },
         { label: 'Log Keranjang', href: '/dashboard/log-keranjang' }
       ] },
+      ...(currentUser?.role === 'admin' ? [{ label: 'Cart Aktif', href: '/dashboard/cart-aktif' }] : []),
       { label: 'Rekap Pemesanan', href: '/dashboard/rekap-pemesanan' },
       ...(currentUser?.role === 'owner' ? [{ label: 'Permintaan Perubahan', href: '/dashboard/permintaan-perubahan' }] : []),
     ];

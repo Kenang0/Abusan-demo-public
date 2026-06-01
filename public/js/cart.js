@@ -17,6 +17,19 @@ function notify(message, type = 'info') {
 
 const formatIDR = (n) => new Intl.NumberFormat('id-ID').format(Number(n || 0));
 
+const qs = (selector, root = document) => root.querySelector(selector);
+const qsa = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+const byId = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 async function askReason({ title, label, placeholder, confirmText }) {
   if (window.Swal && typeof Swal.fire === 'function') {
     const result = await Swal.fire({
@@ -32,7 +45,7 @@ async function askReason({ title, label, placeholder, confirmText }) {
       confirmButtonText: confirmText,
       cancelButtonText: 'Batal',
       heightAuto: false,
-      preConfirm: () => document.getElementById('swal-reason-input')?.value?.trim() || '',
+      preConfirm: () => byId('swal-reason-input')?.value?.trim() || '',
     });
     return result.isConfirmed ? result.value : null;
   }
@@ -64,11 +77,38 @@ let requestFeedback = window.__INITIAL_REQUEST_FEEDBACK__ || null;
 let refreshIntervalId = null;
 let cashReceived = 0;
 const DRAFT_NOTE_STORAGE_PREFIX = 'abusan:draft-note:';
+const DRAFT_PAYMENT_STORAGE_PREFIX = 'abusan:draft-payment:';
 const REQUEST_FEEDBACK_ACK_PREFIX = 'abusan:request-feedback-seen:';
 let isDraftNoteDirty = false;
+let isDraftPaymentDirty = false;
 let editableDraftItems = new Map();
 let editableDraftItemsDirty = false;
 let editableDraftId = null;
+
+function applyDraftPayload(payload = {}) {
+  draft = payload?.draft || null;
+  requestSummary = payload?.requestSummary || null;
+  requestFeedback = payload?.requestFeedback || null;
+}
+
+function clearStoredDraftForm() {
+  clearStoredDraftNote();
+  clearStoredDraftPaymentMethod();
+  isDraftNoteDirty = false;
+  isDraftPaymentDirty = false;
+}
+
+function getPaymentMethodValue() {
+  return byId('paymentMethodSelect')?.value || 'Tunai';
+}
+
+function getDraftNoteValue() {
+  return byId('draftNote')?.value || '';
+}
+
+function getCashReceivedValue() {
+  return Math.max(0, parseCurrencyInput(byId('cashReceivedInput')?.value || cashReceived || 0));
+}
 
 function humanizeIdentifier(value) {
   if (!value) return '';
@@ -161,6 +201,7 @@ async function showRequestFeedbackNotice(feedbackNotice, feedback = requestFeedb
   await notify(feedbackNotice.message, feedbackNotice.type);
   if (feedbackNotice.redirectHome) {
     clearStoredDraftNote();
+    clearStoredDraftPaymentMethod();
     window.location.href = '/';
   }
 }
@@ -179,15 +220,15 @@ function formatCurrencyInput(value) {
 }
 
 function isCashPayment() {
-  return (document.getElementById('paymentMethodSelect')?.value || 'Tunai') === 'Tunai';
+  return getPaymentMethodValue() === 'Tunai';
 }
 
 function updateCashCalculator() {
-  const section = document.getElementById('cashCalculatorSection');
-  const receivedLabel = document.getElementById('cashReceivedLabel');
-  const changeLabel = document.getElementById('cashChangeLabel');
-  const hint = document.getElementById('cashChangeHint');
-  const input = document.getElementById('cashReceivedInput');
+  const section = byId('cashCalculatorSection');
+  const receivedLabel = byId('cashReceivedLabel');
+  const changeLabel = byId('cashChangeLabel');
+  const hint = byId('cashChangeHint');
+  const input = byId('cashReceivedInput');
   if (!section || !receivedLabel || !changeLabel || !hint || !input) return;
 
   const visible = isCashPayment();
@@ -216,7 +257,7 @@ function isEditableByCashier() {
 }
 
 function getProductMeta(productId) {
-  const productCard = Array.from(document.querySelectorAll('[data-product-card]'))
+  const productCard = qsa('[data-product-card]')
     .find((card) => String(card.dataset.productId) === String(productId));
   return {
     productId: Number(productId),
@@ -299,8 +340,22 @@ function getDraftNoteStorageKey() {
   return draft?.id ? `${DRAFT_NOTE_STORAGE_PREFIX}${draft.id}` : null;
 }
 
+function getDraftPaymentStorageKey() {
+  return draft?.id ? `${DRAFT_PAYMENT_STORAGE_PREFIX}${draft.id}` : null;
+}
+
 function getStoredDraftNote() {
   const key = getDraftNoteStorageKey();
+  if (!key) return null;
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+function getStoredDraftPaymentMethod() {
+  const key = getDraftPaymentStorageKey();
   if (!key) return null;
   try {
     return window.sessionStorage.getItem(key);
@@ -317,6 +372,14 @@ function storeDraftNote(value) {
   } catch (_) {}
 }
 
+function storeDraftPaymentMethod(value) {
+  const key = getDraftPaymentStorageKey();
+  if (!key) return;
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch (_) {}
+}
+
 function clearStoredDraftNote() {
   const key = getDraftNoteStorageKey();
   if (!key) return;
@@ -325,22 +388,33 @@ function clearStoredDraftNote() {
   } catch (_) {}
 }
 
+function clearStoredDraftPaymentMethod() {
+  const key = getDraftPaymentStorageKey();
+  if (!key) return;
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch (_) {}
+}
+
 function syncMetaFields(viewDraft = draft) {
-  document.getElementById('paymentMethodSelect').value = draft?.paymentMethod || 'Tunai';
-  const draftNote = document.getElementById('draftNote');
+  const paymentSelect = byId('paymentMethodSelect');
+  if (paymentSelect && document.activeElement !== paymentSelect && !isDraftPaymentDirty) {
+    paymentSelect.value = getStoredDraftPaymentMethod() ?? draft?.paymentMethod ?? 'Tunai';
+  }
+  const draftNote = byId('draftNote');
   if (draftNote && document.activeElement !== draftNote && !isDraftNoteDirty) {
     draftNote.value = getStoredDraftNote() ?? draft?.note ?? '';
   }
-  document.getElementById('itemCountLabel').textContent = String(getItemCount(viewDraft?.items || []));
-  document.getElementById('draftTotalLabel').textContent = `Rp ${formatIDR(viewDraft?.total || 0)}`;
-  document.getElementById('draftStatusLabel').textContent = draftStatusLabels[draft?.status] || humanizeIdentifier(draft?.status) || 'Draft Baru';
-  const updatedAtLabel = document.getElementById('draftUpdatedAtLabel');
+  byId('itemCountLabel').textContent = String(getItemCount(viewDraft?.items || []));
+  byId('draftTotalLabel').textContent = `Rp ${formatIDR(viewDraft?.total || 0)}`;
+  byId('draftStatusLabel').textContent = draftStatusLabels[draft?.status] || humanizeIdentifier(draft?.status) || 'Draft Baru';
+  const updatedAtLabel = byId('draftUpdatedAtLabel');
   if (updatedAtLabel) {
     updatedAtLabel.textContent = draft?.updatedAt
       ? `Perubahan terakhir: ${formatDateTime(draft.updatedAt)}`
       : '';
   }
-  const requestInfo = document.getElementById('requestInfo');
+  const requestInfo = byId('requestInfo');
   if (requestInfo) {
     if (requestSummary) {
       requestInfo.classList.remove('d-none');
@@ -352,13 +426,13 @@ function syncMetaFields(viewDraft = draft) {
   }
 
   const editableByCashier = draft?.status === 'editable_by_cashier';
-  const editableMenuSection = document.getElementById('editableMenuSection');
-  const editableDraftSummarySection = document.getElementById('editableDraftSummarySection');
-  const editableSaveGroup = document.getElementById('editableSaveGroup');
-  const checkoutPanel = document.getElementById('checkoutPanel');
-  const checkoutBtn = document.getElementById('btnCheckout');
-  const requestEditBtn = document.getElementById('btnRequestEdit');
-  const requestCancelBtn = document.getElementById('btnRequestCancel');
+  const editableMenuSection = byId('editableMenuSection');
+  const editableDraftSummarySection = byId('editableDraftSummarySection');
+  const editableSaveGroup = byId('editableSaveGroup');
+  const checkoutPanel = byId('checkoutPanel');
+  const checkoutBtn = byId('btnCheckout');
+  const requestEditBtn = byId('btnRequestEdit');
+  const requestCancelBtn = byId('btnRequestCancel');
   if (editableMenuSection) {
     editableMenuSection.classList.toggle('d-none', !editableByCashier);
   }
@@ -374,10 +448,10 @@ function syncMetaFields(viewDraft = draft) {
   if (checkoutBtn) checkoutBtn.classList.toggle('d-none', editableByCashier);
   if (requestEditBtn) requestEditBtn.classList.toggle('d-none', editableByCashier);
   if (requestCancelBtn) requestCancelBtn.classList.toggle('d-none', editableByCashier);
-  document.querySelectorAll('.item-qty-btn, .qty-input').forEach((el) => {
+  qsa('.item-qty-btn, .qty-input').forEach((el) => {
     el.disabled = !editableByCashier;
   });
-  const saveBtn = document.getElementById('btnSaveDraft');
+  const saveBtn = byId('btnSaveDraft');
   if (saveBtn) {
     saveBtn.textContent = 'Selesai Koreksi';
   }
@@ -388,10 +462,10 @@ function syncMetaFields(viewDraft = draft) {
 }
 
 function renderDraftSummary() {
-  const summarySection = document.getElementById('editableDraftSummarySection');
-  const emptyState = document.getElementById('draftSummaryEmpty');
-  const list = document.getElementById('draftSummaryList');
-  const countLabel = document.getElementById('summaryItemCount');
+  const summarySection = byId('editableDraftSummarySection');
+  const emptyState = byId('draftSummaryEmpty');
+  const list = byId('draftSummaryList');
+  const countLabel = byId('summaryItemCount');
   const items = getDisplayDraft()?.items || [];
 
   if (!summarySection || !emptyState || !list || !countLabel) return;
@@ -410,8 +484,8 @@ function renderDraftSummary() {
   list.innerHTML = items.map((item) => `
     <div class="d-flex align-items-start justify-content-between gap-3 py-2 border-bottom">
       <div class="flex-grow-1">
-        <div class="fw-semibold small">${item.productName}</div>
-        <div class="text-secondary small">${item.quantity} x Rp ${formatIDR(item.productPrice)}</div>
+        <div class="fw-semibold small">${escapeHtml(item.productName)}</div>
+        <div class="text-secondary small">${Number(item.quantity || 0)} x Rp ${formatIDR(item.productPrice)}</div>
       </div>
       <div class="small fw-semibold text-nowrap">Rp ${formatIDR(item.subtotal)}</div>
     </div>
@@ -419,8 +493,8 @@ function renderDraftSummary() {
 }
 
 function renderItems() {
-  const emptyState = document.getElementById('emptyState');
-  const container = document.getElementById('itemsContainer');
+  const emptyState = byId('emptyState');
+  const container = byId('itemsContainer');
   const viewDraft = getDisplayDraft();
   const items = viewDraft?.items || [];
 
@@ -439,7 +513,7 @@ function renderItems() {
     <div class="border rounded-3 p-3 mb-3" data-item-id="${item.id}" data-product-id="${item.productId}">
       <div class="d-flex align-items-center justify-content-between gap-3">
         <div class="flex-grow-1">
-          <div class="fw-semibold">${item.productName}</div>
+          <div class="fw-semibold">${escapeHtml(item.productName)}</div>
           <div class="text-secondary small">Rp ${formatIDR(item.productPrice)}</div>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -454,8 +528,8 @@ function renderItems() {
       </div>
     </div>
   `).join('');
-  document.querySelectorAll('[data-product-card]').forEach((card) => {
-    const input = card.querySelector('.qty-input');
+  qsa('[data-product-card]').forEach((card) => {
+    const input = qs('.qty-input', card);
     if (!input) return;
     const productId = card.dataset.productId;
     const item = items.find((entry) => String(entry.productId) === String(productId));
@@ -470,9 +544,7 @@ async function refreshDraft() {
     method: 'GET',
     cache: 'no-store',
   });
-  draft = payload?.draft || null;
-  requestSummary = payload?.requestSummary || null;
-  requestFeedback = payload?.requestFeedback || null;
+  applyDraftPayload(payload);
   renderItems();
 }
 
@@ -484,9 +556,7 @@ async function refreshDraftSilently() {
       method: 'GET',
       cache: 'no-store',
     });
-    draft = payload?.draft || null;
-    requestSummary = payload?.requestSummary || null;
-    requestFeedback = payload?.requestFeedback || null;
+    applyDraftPayload(payload);
     renderItems();
 
     const nextFeedbackSignature = requestFeedback?.signature || null;
@@ -508,17 +578,19 @@ async function refreshDraftSilently() {
 
 async function saveEditableDraftItems() {
   if (!isEditableByCashier() || !editableDraftItemsDirty) return;
-  const items = Array.from(editableDraftItems.values());
-  for (const item of items) {
-    const payload = await apiJson('/api/draft/item', {
-      method: 'POST',
-      body: JSON.stringify({
-        product_id: Number(item.productId),
-        quantity: Math.max(0, Number(item.quantity || 0)),
-      }),
-    });
-    draft = payload?.draft || draft;
-  }
+  const items = Array.from(editableDraftItems.values())
+    .map((item) => ({
+      product_id: Number(item.productId),
+      quantity: Math.max(0, Number(item.quantity || 0)),
+    }))
+    .filter((item) => item.quantity > 0);
+  const payload = await apiJson('/api/draft/items', {
+    method: 'POST',
+    body: JSON.stringify({
+      items,
+    }),
+  });
+  draft = payload?.draft || draft;
   editableDraftItemsDirty = false;
 }
 
@@ -527,38 +599,29 @@ async function saveMeta() {
   const payload = await apiJson('/api/draft/meta', {
     method: 'PATCH',
     body: JSON.stringify({
-      metode_pembayaran: document.getElementById('paymentMethodSelect').value,
-      note: document.getElementById('draftNote').value,
+      metode_pembayaran: getPaymentMethodValue(),
+      note: getDraftNoteValue(),
       status: 'locked',
     }),
   });
-  draft = payload?.draft || null;
-  requestSummary = payload?.requestSummary || null;
-  requestFeedback = payload?.requestFeedback || null;
-  clearStoredDraftNote();
-  isDraftNoteDirty = false;
+  applyDraftPayload(payload);
+  clearStoredDraftForm();
   renderItems();
   notify(draft?.status === 'locked' ? 'Koreksi draft disimpan.' : 'Draft disimpan.', 'success');
 }
 
-async function savePaymentMethod() {
-  const payload = await apiJson('/api/draft/meta', {
-    method: 'PATCH',
-    body: JSON.stringify({
-      metode_pembayaran: document.getElementById('paymentMethodSelect').value,
-    }),
-  });
-  draft = payload?.draft || null;
-  requestSummary = payload?.requestSummary || null;
-  requestFeedback = payload?.requestFeedback || null;
-  renderItems();
-}
-
 function saveDraftNoteLocally() {
-  const noteInput = document.getElementById('draftNote');
+  const noteInput = byId('draftNote');
   if (!noteInput) return;
   isDraftNoteDirty = true;
   storeDraftNote(noteInput.value);
+}
+
+function saveDraftPaymentMethodLocally() {
+  const paymentSelect = byId('paymentMethodSelect');
+  if (!paymentSelect) return;
+  isDraftPaymentDirty = true;
+  storeDraftPaymentMethod(paymentSelect.value);
 }
 
 async function checkoutDraft() {
@@ -570,8 +633,8 @@ async function checkoutDraft() {
   await apiJson('/api/draft/meta', {
     method: 'PATCH',
     body: JSON.stringify({
-      metode_pembayaran: document.getElementById('paymentMethodSelect').value,
-      note: document.getElementById('draftNote').value,
+      metode_pembayaran: getPaymentMethodValue(),
+      note: getDraftNoteValue(),
       status: 'locked',
     }),
   });
@@ -579,13 +642,13 @@ async function checkoutDraft() {
   const payload = await apiJson('/api/draft/checkout', {
     method: 'POST',
     body: JSON.stringify({
-      cash_received: isCashPayment() ? Math.max(0, parseCurrencyInput(document.getElementById('cashReceivedInput')?.value || cashReceived || 0)) : null,
+      cash_received: isCashPayment() ? getCashReceivedValue() : null,
       cash_change: isCashPayment()
-        ? Math.max(0, Math.max(0, parseCurrencyInput(document.getElementById('cashReceivedInput')?.value || cashReceived || 0)) - getDraftTotal())
+        ? Math.max(0, getCashReceivedValue() - getDraftTotal())
         : null,
     }),
   });
-  clearStoredDraftNote();
+  clearStoredDraftForm();
   notify('Transaksi tersimpan.', 'success');
   window.location.href = `/receipt/${payload.order_id}?paper=58&auto=1&_=${Date.now()}`;
 }
@@ -631,7 +694,7 @@ document.addEventListener('click', async (event) => {
   if (!button) return;
   const row = button.closest('[data-product-id]');
   if (!row) return;
-  const input = row.querySelector('.qty-input');
+  const input = qs('.qty-input', row);
   const currentValue = Number(input?.value || 0);
   const nextValue = button.dataset.action === 'increase' ? currentValue + 1 : Math.max(0, currentValue - 1);
   if (!isEditableByCashier()) return;
@@ -648,22 +711,17 @@ document.addEventListener('change', async (event) => {
 
 document.addEventListener('DOMContentLoaded', async () => {
   renderItems();
-  document.getElementById('paymentMethodSelect')?.addEventListener('change', async () => {
+  byId('paymentMethodSelect')?.addEventListener('change', async () => {
+    saveDraftPaymentMethodLocally();
     updateCashCalculator();
-    try {
-      await savePaymentMethod();
-    } catch (error) {
-      console.error('Gagal menyimpan metode pembayaran:', error);
-      notify(error.message || 'Metode pembayaran tidak dapat diperbarui.', 'error');
-    }
   });
-  document.getElementById('draftNote')?.addEventListener('input', saveDraftNoteLocally);
-  document.getElementById('cashReceivedInput')?.addEventListener('input', (event) => {
+  byId('draftNote')?.addEventListener('input', saveDraftNoteLocally);
+  byId('cashReceivedInput')?.addEventListener('input', (event) => {
     cashReceived = Math.max(0, parseCurrencyInput(event.target.value || 0));
     event.target.value = cashReceived > 0 ? formatCurrencyInput(cashReceived) : '';
     updateCashCalculator();
   });
-  document.getElementById('btnRefreshDraft')?.addEventListener('click', async () => {
+  byId('btnRefreshDraft')?.addEventListener('click', async () => {
     try {
       await refreshDraft();
       notify('Data draft berhasil dimuat ulang.', 'success');
@@ -672,7 +730,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify(error.message || 'Data draft tidak dapat dimuat ulang.', 'error');
     }
   });
-  document.getElementById('btnSaveDraft')?.addEventListener('click', async () => {
+  byId('btnSaveDraft')?.addEventListener('click', async () => {
     try {
       await saveMeta();
     } catch (error) {
@@ -680,7 +738,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify(error.message || 'Draft tidak dapat disimpan.', 'error');
     }
   });
-  document.getElementById('btnCheckout')?.addEventListener('click', async () => {
+  byId('btnCheckout')?.addEventListener('click', async () => {
     try {
       await checkoutDraft();
     } catch (error) {
@@ -688,7 +746,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify(error.message || 'Draft tidak dapat di-checkout.', 'error');
     }
   });
-  document.getElementById('btnRequestEdit')?.addEventListener('click', async () => {
+  byId('btnRequestEdit')?.addEventListener('click', async () => {
     try {
       await requestDraftEdit();
     } catch (error) {
@@ -696,7 +754,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       notify(error.message || 'Permintaan perubahan pesanan gagal dikirim.', 'error');
     }
   });
-  document.getElementById('btnRequestCancel')?.addEventListener('click', async () => {
+  byId('btnRequestCancel')?.addEventListener('click', async () => {
     try {
       await requestDraftCancel();
     } catch (error) {
@@ -708,9 +766,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   try {
     await refreshDraft();
     const feedbackNotice = getRequestFeedbackMessage(requestFeedback);
-    if (feedbackNotice?.redirectHome) {
+    if (feedbackNotice) {
       await showRequestFeedbackNotice(feedbackNotice, requestFeedback);
-      return;
+      if (feedbackNotice.redirectHome) return;
     }
   } catch (error) {
     console.error('Gagal refresh draft:', error);

@@ -1,6 +1,6 @@
 import express from "express";
 import { getProductsPage } from "../controller/products.js";
-import { createOrder, getRekapOrders, getOrderReceipt, getLatestOrderReceipt } from "../controller/orders.js";
+import { getRekapOrders, getOrderReceipt, getLatestOrderReceipt } from "../controller/orders.js";
 import { getAnalytics, getPaymentBreakdown } from "../controller/analytics.js";
 import { ensureRoles } from "../middleware/auth.js";
 import { redirectToActiveDraft } from "../middleware/activeDraft.js";
@@ -8,10 +8,10 @@ import {
   checkoutCurrentDraft,
   getCartPage,
   getCurrentDraft,
+  replaceDraftItems,
   saveDraftMeta,
   submitDraftCancelRequest,
-  submitDraftEditRequest,
-  upsertDraftItem
+  submitDraftEditRequest
 } from "../controller/drafts.js";
 
 const router = express.Router();
@@ -25,13 +25,11 @@ const ensureEmployeeApi = ensureRoles(['kasir', 'admin', 'owner'], {
   api: true
 });
 
-router.post("/api/orders", ensureEmployeeApi, createOrder);
-
 router.get("/", ensureEmployeePage, redirectToActiveDraft, getProductsPage);
 
 router.get("/cart", ensureEmployeePage, getCartPage);
 router.get("/api/draft/current", ensureEmployeeApi, getCurrentDraft);
-router.post("/api/draft/item", ensureEmployeeApi, upsertDraftItem);
+router.post("/api/draft/items", ensureEmployeeApi, replaceDraftItems);
 router.patch("/api/draft/meta", ensureEmployeeApi, saveDraftMeta);
 router.post("/api/draft/request-edit", ensureEmployeeApi, submitDraftEditRequest);
 router.post("/api/draft/request-cancel", ensureEmployeeApi, submitDraftCancelRequest);

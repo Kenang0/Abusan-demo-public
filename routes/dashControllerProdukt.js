@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
+import { ensureRoles } from '../middleware/auth.js';
 import {
   listProducts,
   createProduct,
@@ -13,6 +14,10 @@ import {
 } from '../controller/dashboardProductController.js';
 
 const router = Router();
+const ensureProductApiAccess = ensureRoles(['admin', 'owner'], {
+  loginPath: '/login',
+  api: true,
+});
 
 const IMAGE_DIR = path.join(process.cwd(), 'public', 'img');
 
@@ -33,11 +38,11 @@ const upload = multer({
   fileFilter: (_req, file, cb) => (/^image\//.test(file.mimetype) ? cb(null, true) : cb(new Error('Harus gambar'), false))
 });
 
-router.get('/api/produk', listProducts);
-router.post('/api/produk', upload.single('photo'), createProduct);
-router.post('/api/produk/:id', upload.single('photo'), updateProduct);
-router.patch('/api/produk/:id/toggle', toggleProductStatus);
-router.delete('/api/produk/:id', deleteProduct);
-router.patch('/api/produk/reorder', reorderProducts);
+router.get('/api/produk', ensureProductApiAccess, listProducts);
+router.post('/api/produk', ensureProductApiAccess, upload.single('photo'), createProduct);
+router.post('/api/produk/:id', ensureProductApiAccess, upload.single('photo'), updateProduct);
+router.patch('/api/produk/:id/toggle', ensureProductApiAccess, toggleProductStatus);
+router.delete('/api/produk/:id', ensureProductApiAccess, deleteProduct);
+router.patch('/api/produk/reorder', ensureProductApiAccess, reorderProducts);
 
 export default router;

@@ -2,7 +2,7 @@
 import express from 'express';
 import { ensureRoles } from '../middleware/auth.js';
 import { bindDashboardNotifications } from '../middleware/dashboardNotifications.js';
-import { index, productLogs, orderLogs, draftLogs, orderRecap, updateOrderEntry, deleteOrderEntry, exportOrderRecapPdf } from '../controller/dashboardController.js';
+import { activeCarts, deleteActiveCart, index, productLogs, orderLogs, draftLogs, orderRecap, updateOrderEntry, deleteOrderEntry, exportOrderRecapPdf } from '../controller/dashboardController.js';
 import { showAccountSettings, updateAccountSettings } from '../controller/accountSettingsController.js';
 import { showEmployeeManagement, createEmployee, updateEmployee, resetEmployeePassword, toggleEmployeeActive } from '../controller/employeeManagementController.js';
 import { approveRequestEntry, rejectRequestEntry, showOrderChangeRequestsPage } from '../controller/orderApprovalController.js';
@@ -17,6 +17,10 @@ const ensureOwnerAccess = ensureRoles(['owner'], {
   loginPath: '/login',
   forbiddenRedirectPath: '/dashboard',
 });
+const ensureAdminAccess = ensureRoles(['admin'], {
+  loginPath: '/login',
+  forbiddenRedirectPath: '/dashboard',
+});
 
 router.use(ensureDashboardAccess, bindDashboardNotifications);
 
@@ -24,6 +28,8 @@ router.get('/', ensureDashboardAccess, index);
 router.get('/log-produk', ensureDashboardAccess, productLogs);
 router.get('/log-pemesanan', ensureDashboardAccess, orderLogs);
 router.get('/log-keranjang', ensureDashboardAccess, draftLogs);
+router.get('/cart-aktif', ensureAdminAccess, activeCarts);
+router.post('/cart-aktif/:id/delete', ensureAdminAccess, deleteActiveCart);
 router.get('/rekap-pemesanan', ensureDashboardAccess, orderRecap);
 router.get('/rekap-pemesanan/export.pdf', ensureDashboardAccess, exportOrderRecapPdf);
 router.get('/permintaan-perubahan', ensureOwnerAccess, showOrderChangeRequestsPage);
