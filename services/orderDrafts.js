@@ -40,7 +40,7 @@ const buildDraftPayload = (draftRow, itemRows = []) => {
 
 async function fetchPendingDraftRequestRow(client, draftId) {
   const { rows } = await client.query(
-    `SELECT id, status
+    `SELECT id, status, request_type
        FROM order_draft_requests
       WHERE draft_id = $1
         AND status IN ('pending', 'editing_allowed')
@@ -49,6 +49,20 @@ async function fetchPendingDraftRequestRow(client, draftId) {
     [draftId]
   );
   return rows[0] || null;
+}
+
+async function completeEditableDraftRequestForCheckout(client, request, actor) {
+  await client.query(
+    `UPDATE order_draft_requests
+        SET status = 'completed',
+            owner_action = 'cashier_completed_edit',
+            handled_by = COALESCE(handled_by, $2),
+            handled_at = COALESCE(handled_at, NOW()),
+            completed_at = NOW(),
+            updated_at = NOW()
+      WHERE id = $1`,
+    [request.id, actor?.id ?? null]
+  );
 }
 
 async function updateDraftTotal(client, draftId) {
@@ -506,7 +520,10 @@ export async function checkoutDraft({ userId, actor, cashReceived = null, cashCh
 
     const pendingRequest = await fetchPendingDraftRequestRow(client, draft.id);
     if (pendingRequest && pendingRequest.status !== 'completed') {
-      throw new Error('Draft masih memiliki request yang belum selesai.');
+      if (pendingRequest.request_type === 'cancel') {
+        throw new Error('Draft masih memiliki request pembatalan yang belum selesai.');
+      }
+      await completeEditableDraftRequestForCheckout(client, pendingRequest, actor);
     }
 
     await client.query(

@@ -516,7 +516,10 @@ export async function getLatestDraftRequestFeedbackForCurrentUser(userId) {
        FROM order_drafts
       WHERE created_by = $1
         AND status IN ('open', 'locked', 'editable_by_cashier', 'ready_for_checkout', 'cancelled')
-      ORDER BY updated_at DESC, id DESC
+      ORDER BY
+        CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END ASC,
+        updated_at DESC,
+        id DESC
       LIMIT 1`,
     [userId]
   );
