@@ -64,6 +64,7 @@ let requestFeedback = window.__INITIAL_REQUEST_FEEDBACK__ || null;
 let refreshIntervalId = null;
 let cashReceived = 0;
 const DRAFT_NOTE_STORAGE_PREFIX = 'abusan:draft-note:';
+const REQUEST_FEEDBACK_ACK_PREFIX = 'abusan:request-feedback-seen:';
 let isDraftNoteDirty = false;
 let editableDraftItems = new Map();
 let editableDraftItemsDirty = false;
@@ -131,8 +132,32 @@ function getRequestFeedbackMessage(feedback) {
   return null;
 }
 
-async function showRequestFeedbackNotice(feedbackNotice) {
+function getRequestFeedbackAckKey(feedback) {
+  return feedback?.signature ? `${REQUEST_FEEDBACK_ACK_PREFIX}${feedback.signature}` : null;
+}
+
+function hasSeenRequestFeedback(feedback) {
+  const key = getRequestFeedbackAckKey(feedback);
+  if (!key) return false;
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function markRequestFeedbackSeen(feedback) {
+  const key = getRequestFeedbackAckKey(feedback);
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, '1');
+  } catch (_) {}
+}
+
+async function showRequestFeedbackNotice(feedbackNotice, feedback = requestFeedback) {
   if (!feedbackNotice) return;
+  if (hasSeenRequestFeedback(feedback)) return;
+  markRequestFeedbackSeen(feedback);
   await notify(feedbackNotice.message, feedbackNotice.type);
   if (feedbackNotice.redirectHome) {
     clearStoredDraftNote();
@@ -468,7 +493,7 @@ async function refreshDraftSilently() {
     if (previousFeedbackSignature && nextFeedbackSignature && previousFeedbackSignature !== nextFeedbackSignature) {
       const feedbackNotice = getRequestFeedbackMessage(requestFeedback);
       if (feedbackNotice) {
-        await showRequestFeedbackNotice(feedbackNotice);
+        await showRequestFeedbackNotice(feedbackNotice, requestFeedback);
         return;
       }
     }
@@ -684,7 +709,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await refreshDraft();
     const feedbackNotice = getRequestFeedbackMessage(requestFeedback);
     if (feedbackNotice?.redirectHome) {
-      await showRequestFeedbackNotice(feedbackNotice);
+      await showRequestFeedbackNotice(feedbackNotice, requestFeedback);
       return;
     }
   } catch (error) {

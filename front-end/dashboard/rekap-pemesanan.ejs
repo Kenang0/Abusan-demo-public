@@ -834,7 +834,22 @@
           }
         });
       })();
-    </script>
+              </script>
+              <script>
+                (() => {
+                  const url = new URL(window.location.href);
+                  let changed = false;
+                  ['success', 'error'].forEach((key) => {
+                    if (url.searchParams.has(key)) {
+                      url.searchParams.delete(key);
+                      changed = true;
+                    }
+                  });
+                  if (changed) {
+                    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+                  }
+                })();
+              </script>
 </body>
 
 </html>
